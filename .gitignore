@@ -60,6 +60,13 @@ dist
 dist-ssr
 *.local
 
+# Server runtime database & user uploads
+server/data/*.db
+server/data/*.db-shm
+server/data/*.db-wal
+server/uploads/*
+!server/uploads/.gitkeep
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
