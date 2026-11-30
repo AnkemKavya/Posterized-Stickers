@@ -1,0 +1,355 @@
+.dashboard-section {
+  margin-bottom: 26px;
+}
+
+.dashboard-section-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #111315;
+  margin-bottom: 14px;
+}
+
+.spin-icon {
+  animation: adminSpin 0.9s linear infinite;
+}
+
+@keyframes adminSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.stats-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.stat-card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stat-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.stat-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #5f6672;
+}
+
+.stat-icon-box {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background-color: #f3f4f6;
+  color: #111315;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tone-blue .stat-icon-box { background-color: #eff6ff; color: #1d4ed8; }
+.tone-indigo .stat-icon-box { background-color: #eef2ff; color: #4338ca; }
+.tone-teal .stat-icon-box { background-color: #f0fdfa; color: #0f766e; }
+.tone-emerald .stat-icon-box { background-color: #ecfdf5; color: #047857; }
+.tone-amber .stat-icon-box { background-color: #fffbeb; color: #b45309; }
+.tone-green .stat-icon-box { background-color: #f0fdf4; color: #15803d; }
+.tone-dark .stat-icon-box { background-color: #111315; color: #ffffff; }
+
+.stat-value {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #111315;
+  line-height: 1.1;
+}
+
+.stat-sub {
+  font-size: 12px;
+  color: #6b7280;
+}
+
+/* Mid Grid */
+.dashboard-mid-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 26px;
+}
+
+.dashboard-panel {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel-head h3 {
+  font-size: 15px;
+  font-weight: 700;
+  color: #111315;
+}
+
+.panel-meta {
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7280;
+}
+
+.panel-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #e53935;
+}
+
+.panel-link:hover {
+  text-decoration: underline;
+}
+
+.panel-empty-note {
+  font-size: 13px;
+  color: #6b7280;
+  line-height: 1.5;
+  padding: 12px 0;
+}
+
+.device-bars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.device-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.device-bar-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: #374151;
+}
+
+.device-name-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.device-progress-track {
+  height: 8px;
+  border-radius: 999px;
+  background-color: #f1f3f5;
+  overflow: hidden;
+}
+
+.device-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: #111315;
+}
+
+.mini-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mini-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.mini-list-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.mini-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mini-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #111315;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mini-sub {
+  font-size: 11.5px;
+  color: #6b7280;
+}
+
+.mini-row-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.mini-price {
+  font-size: 13px;
+  font-weight: 700;
+  color: #111315;
+}
+
+.price-diff-text {
+  font-size: 12.5px;
+  color: #374151;
+}
+
+/* Status Pill */
+.order-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.order-pill.status-new { background-color: #eff6ff; color: #1d4ed8; }
+.order-pill.status-confirmed { background-color: #eef2ff; color: #4338ca; }
+.order-pill.status-processing { background-color: #fffbeb; color: #b45309; }
+.order-pill.status-ready { background-color: #f0fdfa; color: #0f766e; }
+.order-pill.status-completed { background-color: #f0fdf4; color: #15803d; }
+.order-pill.status-cancelled { background-color: #fef2f2; color: #b91c1c; }
+
+/* Activity Card */
+.activity-card {
+  overflow: hidden;
+}
+
+.activity-header {
+  padding: 20px 22px;
+  border-bottom: 1px solid #e5e7eb;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.activity-subtitle {
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.activity-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.activity-tab-btn {
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #4b5563;
+  background-color: #f3f4f6;
+  transition: all 0.16s ease;
+}
+
+.activity-tab-btn:hover {
+  background-color: #e5e7eb;
+}
+
+.activity-tab-btn.active {
+  background-color: #111315;
+  color: #ffffff;
+}
+
+.honest-empty-state {
+  padding: 40px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #6b7280;
+}
+
+.honest-empty-state h4 {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1f2937;
+}
+
+.honest-empty-state p {
+  max-width: 520px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.visitor-id-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background-color: #f3f4f6;
+  color: #1f2937;
+}
+
+.path-chip {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background-color: #eef2ff;
+  color: #3730a3;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+@media (max-width: 1120px) {
+  .stats-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-mid-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .stats-cards-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .activity-header {
+    padding: 16px;
+  }
+}

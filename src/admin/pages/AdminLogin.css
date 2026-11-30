@@ -1,0 +1,222 @@
+.admin-login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: radial-gradient(circle at top right, #1f242d 0%, #0e1013 55%, #090a0c 100%);
+  font-family: var(--font-main);
+}
+
+.admin-login-card {
+  width: 100%;
+  max-width: 440px;
+  background-color: #ffffff;
+  color: #111315;
+  border-radius: 16px;
+  padding: 34px 32px 28px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.admin-login-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.admin-login-shield {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  background-color: #111315;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.admin-login-brand > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.admin-login-brand-name {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #111315;
+}
+
+.admin-login-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #e53935;
+}
+
+.admin-login-intro {
+  margin-bottom: 22px;
+}
+
+.admin-login-title {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #111315;
+  margin-bottom: 6px;
+}
+
+.admin-login-subtitle {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #5f6672;
+}
+
+.admin-login-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 13px;
+  line-height: 1.45;
+  margin-bottom: 18px;
+}
+
+.admin-login-alert .alert-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.admin-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.admin-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-form-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.admin-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  height: 44px;
+  border-radius: 9px;
+  border: 1.5px solid #d1d5db;
+  background-color: #f9fafb;
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.admin-input-wrap:focus-within {
+  border-color: #111315;
+  background-color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(17, 19, 21, 0.08);
+}
+
+.admin-input-wrap.has-error {
+  border-color: #dc2626;
+  background-color: #fef2f2;
+}
+
+.admin-input-icon {
+  color: #6b7280;
+  flex-shrink: 0;
+}
+
+.admin-input-wrap input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 14px;
+  color: #111315;
+}
+
+.admin-password-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  color: #6b7280;
+  flex-shrink: 0;
+}
+
+.admin-password-toggle:hover {
+  color: #111315;
+  background-color: #e5e7eb;
+}
+
+.admin-field-error {
+  font-size: 12px;
+  font-weight: 500;
+  color: #dc2626;
+}
+
+.admin-login-submit {
+  margin-top: 4px;
+  height: 46px;
+  border-radius: 9px;
+  background-color: #111315;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background-color 0.16s ease, transform 0.16s ease;
+}
+
+.admin-login-submit:hover:not(:disabled) {
+  background-color: #262a30;
+  transform: translateY(-1px);
+}
+
+.admin-login-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.admin-login-footer {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid #eef0f3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+@media (max-width: 480px) {
+  .admin-login-card {
+    padding: 26px 20px 22px;
+  }
+
+  .admin-login-title {
+    font-size: 21px;
+  }
+}
