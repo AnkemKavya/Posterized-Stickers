@@ -1,8 +1,19 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { storageService, StorageKeys } from '../services/storageService';
-import { STORE_CONFIG } from '../config/storeConfig';
+import { getVisitorId } from '../services/visitorService';
 
 const ProfileContext = createContext(null);
+
+function syncDetailsToMongo(payload) {
+  const visitorId = getVisitorId();
+  fetch('/api/customer/details', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    keepalive: true,
+    body: JSON.stringify({ visitorId, ...payload })
+  }).catch(() => {});
+}
 
 export const ProfileProvider = ({ children }) => {
   // Customer details loaded safely from localStorage (posterizedCustomer)
@@ -25,6 +36,8 @@ export const ProfileProvider = ({ children }) => {
     return storageService.get(StorageKeys.CUSTOM_DESIGNS, []);
   });
 
+  const hasHydratedMongoRef = useRef(false);
+
   useEffect(() => {
     storageService.set(StorageKeys.ORDERS, orders);
   }, [orders]);
@@ -37,9 +50,43 @@ export const ProfileProvider = ({ children }) => {
     storageService.set(StorageKeys.CUSTOM_DESIGNS, customDesigns);
   }, [customDesigns]);
 
+  // Hydrate or sync customer user details directly with MongoDB
+  useEffect(() => {
+    if (hasHydratedMongoRef.current) return;
+    hasHydratedMongoRef.current = true;
+
+    const visitorId = getVisitorId();
+    fetch(`/api/customer/details?visitorId=${encodeURIComponent(visitorId)}`, {
+      credentials: 'include',
+      cache: 'no-store'
+    })
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (!data) return;
+        if (data.found) {
+          if (data.customer) {
+            storageService.saveCustomer(data.customer);
+            setCustomer(data.customer);
+          }
+          if (Array.isArray(data.addresses) && data.addresses.length > 0) {
+            setAddresses(data.addresses);
+          }
+          if (Array.isArray(data.customDesigns) && data.customDesigns.length > 0) {
+            setCustomDesigns(data.customDesigns);
+          }
+        } else if (customer || addresses.length > 0 || customDesigns.length > 0) {
+          syncDetailsToMongo({
+            customer: customer || undefined,
+            addresses,
+            customDesigns
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   /**
-   * Updates or saves customer details to localStorage (posterizedCustomer)
-   * and synchronizes React state immediately.
+   * Updates or saves customer details to localStorage (posterizedCustomer) & MongoDB
    */
   const updateCustomer = (updatedData) => {
     const merged = customer ? { ...customer, ...updatedData } : { ...updatedData };
@@ -47,30 +94,30 @@ export const ProfileProvider = ({ children }) => {
     if (saved) {
       setCustomer(saved);
 
-      // If customer has delivery address, save to addresses list if not already present
+      let nextAddresses = addresses;
       if (saved.address) {
-        setAddresses(prev => {
-          const exists = prev.some(
-            a => a.addressLine === saved.address && a.pincode === saved.pincode
-          );
-          if (!exists) {
-            return [
-              {
-                id: `addr-${Date.now()}`,
-                isDefault: prev.length === 0,
-                fullName: saved.name || '',
-                phone: saved.phone || '',
-                addressLine: saved.address,
-                city: saved.city || '',
-                state: saved.state || '',
-                pincode: saved.pincode || ''
-              },
-              ...prev
-            ];
-          }
-          return prev;
-        });
+        const exists = addresses.some(
+          a => a.addressLine === saved.address && a.pincode === saved.pincode
+        );
+        if (!exists) {
+          nextAddresses = [
+            {
+              id: `addr-${Date.now()}`,
+              isDefault: addresses.length === 0,
+              fullName: saved.name || '',
+              phone: saved.phone || '',
+              addressLine: saved.address,
+              city: saved.city || '',
+              state: saved.state || '',
+              pincode: saved.pincode || ''
+            },
+            ...addresses
+          ];
+          setAddresses(nextAddresses);
+        }
       }
+
+      syncDetailsToMongo({ customer: saved, addresses: nextAddresses });
     }
     return saved;
   };
@@ -81,6 +128,7 @@ export const ProfileProvider = ({ children }) => {
   const clearCustomer = () => {
     storageService.clearCustomer();
     setCustomer(null);
+    syncDetailsToMongo({ customer: null });
   };
 
   // Backwards-compatible profile object
@@ -99,27 +147,37 @@ export const ProfileProvider = ({ children }) => {
 
   const addAddress = (address) => {
     const newAddr = { ...address, id: `addr-${Date.now()}` };
-    if (newAddr.isDefault) {
-      setAddresses(prev => prev.map(a => ({ ...a, isDefault: false })).concat(newAddr));
-    } else {
-      setAddresses(prev => [...prev, newAddr]);
-    }
+    setAddresses(prev => {
+      const next = newAddr.isDefault
+        ? prev.map(a => ({ ...a, isDefault: false })).concat(newAddr)
+        : [...prev, newAddr];
+      syncDetailsToMongo({ addresses: next });
+      return next;
+    });
   };
 
   const updateAddress = (id, updated) => {
-    setAddresses(prev => prev.map(a => {
-      if (a.id === id) {
-        return { ...a, ...updated };
-      }
-      if (updated.isDefault) {
-        return { ...a, isDefault: false };
-      }
-      return a;
-    }));
+    setAddresses(prev => {
+      const next = prev.map(a => {
+        if (a.id === id) {
+          return { ...a, ...updated };
+        }
+        if (updated.isDefault) {
+          return { ...a, isDefault: false };
+        }
+        return a;
+      });
+      syncDetailsToMongo({ addresses: next });
+      return next;
+    });
   };
 
   const deleteAddress = (id) => {
-    setAddresses(prev => prev.filter(a => a.id !== id));
+    setAddresses(prev => {
+      const next = prev.filter(a => a.id !== id);
+      syncDetailsToMongo({ addresses: next });
+      return next;
+    });
   };
 
   const saveCustomDesign = (design) => {
@@ -128,11 +186,19 @@ export const ProfileProvider = ({ children }) => {
       id: `design-${Date.now()}`,
       createdAt: new Date().toISOString().split('T')[0]
     };
-    setCustomDesigns(prev => [newDesign, ...prev]);
+    setCustomDesigns(prev => {
+      const next = [newDesign, ...prev];
+      syncDetailsToMongo({ customDesigns: next });
+      return next;
+    });
   };
 
   const deleteCustomDesign = (id) => {
-    setCustomDesigns(prev => prev.filter(d => d.id !== id));
+    setCustomDesigns(prev => {
+      const next = prev.filter(d => d.id !== id);
+      syncDetailsToMongo({ customDesigns: next });
+      return next;
+    });
   };
 
   return (

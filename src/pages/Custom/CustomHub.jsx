@@ -10,9 +10,18 @@ import {
   RiArrowRightLine,
   RiShieldCheckLine
 } from 'react-icons/ri';
+import { useProducts } from '../../context/ProductContext';
+import { formatPrice } from '../../utils/currency';
 import './Custom.css';
 
 export const CustomHub = () => {
+  const { customProducts } = useProducts();
+
+  const priceFor = (id, fallback) => {
+    const found = customProducts.find(p => p.id === id);
+    return found ? `From ${formatPrice(found.price)}` : fallback;
+  };
+
   const customOptions = [
     {
       title: 'Custom Art Poster',
@@ -20,7 +29,7 @@ export const CustomHub = () => {
       link: '/custom/poster?type=custom',
       icon: RiImageLine,
       tag: 'Most Popular',
-      price: 'From ₹349',
+      price: priceFor('custom-poster', 'From ₹349'),
     },
     {
       title: 'Custom Die-Cut Sticker',
@@ -28,7 +37,7 @@ export const CustomHub = () => {
       link: '/custom/sticker',
       icon: RiPriceTag3Line,
       tag: '100% Waterproof',
-      price: 'From ₹89',
+      price: priceFor('custom-sticker', 'From ₹149'),
     },
     {
       title: 'Build Your Own Wall',
@@ -36,7 +45,7 @@ export const CustomHub = () => {
       link: '/custom/wall',
       icon: RiLayoutMasonryLine,
       tag: 'Interactive Builder',
-      price: 'From ₹999',
+      price: priceFor('build-wall', 'From ₹699'),
     },
     {
       title: 'Personal Photo Poster',
@@ -44,7 +53,7 @@ export const CustomHub = () => {
       link: '/custom/poster?type=photo',
       icon: RiImageLine,
       tag: 'Ultra-HD Pigment',
-      price: 'From ₹349',
+      price: priceFor('photo-poster', 'From ₹349'),
     },
     {
       title: 'Couple & Anniversary Poster',
@@ -52,7 +61,7 @@ export const CustomHub = () => {
       link: '/custom/poster?type=couple',
       icon: RiHeartLine,
       tag: 'Gifting Favorite',
-      price: 'From ₹399',
+      price: priceFor('couple-poster', 'From ₹399'),
     },
     {
       title: 'Quote & Manifesto Poster',
@@ -60,7 +69,7 @@ export const CustomHub = () => {
       link: '/custom/poster?type=quote',
       icon: RiDoubleQuotesL,
       tag: 'Swiss Typographic',
-      price: 'From ₹299',
+      price: priceFor('quote-poster', 'From ₹299'),
     },
   ];
 

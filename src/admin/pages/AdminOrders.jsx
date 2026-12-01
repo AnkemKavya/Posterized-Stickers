@@ -14,7 +14,8 @@ import {
   AlertCircle,
   CheckCircle2,
   X,
-  ShoppingBag
+  ShoppingBag,
+  Download
 } from 'lucide-react';
 import { formatPrice } from '../../utils/currency';
 import './AdminOrders.css';
@@ -451,11 +452,17 @@ export const AdminOrders = () => {
                                         onClick={() => setPreviewImageModal({
                                           src: item.imageRef,
                                           title: item.title,
-                                          fileName: item.uploadedFileName
+                                          fileName: item.uploadedFileName,
+                                          sizeBytes: item.imageSizeBytes
                                         })}
                                       >
                                         {item.uploadedFileName || item.imageRef}
                                       </button>
+                                      {item.imageSizeBytes > 0 && (
+                                        <span className="img-size-note">
+                                          {' '}({Math.max(1, Math.round(item.imageSizeBytes / 1024))} KB)
+                                        </span>
+                                      )}
                                     </div>
                                   )}
                                 </div>
@@ -499,17 +506,34 @@ export const AdminOrders = () => {
               <div>
                 <h3>{previewImageModal.title}</h3>
                 {previewImageModal.fileName && (
-                  <p className="modal-ref-sub">Uploaded File: {previewImageModal.fileName}</p>
+                  <p className="modal-ref-sub">
+                    Uploaded File: {previewImageModal.fileName}
+                    {previewImageModal.sizeBytes > 0
+                      ? ` (${Math.max(1, Math.round(previewImageModal.sizeBytes / 1024))} KB)`
+                      : ''}
+                  </p>
                 )}
               </div>
-              <button
-                type="button"
-                className="modal-close-btn"
-                onClick={() => setPreviewImageModal(null)}
-                aria-label="Close image preview"
-              >
-                <X size={18} />
-              </button>
+              <div className="modal-header-actions">
+                <a
+                  href={previewImageModal.src}
+                  download={previewImageModal.fileName || 'customer-artwork'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="admin-btn admin-btn-secondary modal-download-btn"
+                >
+                  <Download size={14} />
+                  <span>Download</span>
+                </a>
+                <button
+                  type="button"
+                  className="modal-close-btn"
+                  onClick={() => setPreviewImageModal(null)}
+                  aria-label="Close image preview"
+                >
+                  <X size={18} />
+                </button>
+              </div>
             </div>
             <div className="admin-modal-img-wrap">
               <img src={previewImageModal.src} alt={previewImageModal.title} />

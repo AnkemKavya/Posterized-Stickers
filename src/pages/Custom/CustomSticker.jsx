@@ -9,6 +9,7 @@ import {
   RiSparklingFill
 } from 'react-icons/ri';
 import { useCart } from '../../context/CartContext';
+import { uploadCustomerImageToMongo } from '../../services/imageUploadService';
 import { generateCustomProductWhatsAppMessage, openWhatsApp } from '../../utils/whatsapp';
 import { formatPrice } from '../../utils/formatPrice';
 import { QuantitySelector } from '../../components/QuantitySelector/QuantitySelector';
@@ -43,15 +44,16 @@ export const CustomSticker = () => {
   const unitPrice = Math.round((sizePricing[stickerSize] || 35) * (finishMultiplier[stickerFinish] || 1.0));
   const totalPrice = unitPrice * quantity;
 
-  const handleImageUpload = (e) => {
+  const handleImageUpload = async (e) => {
     const file = e.target.files && e.target.files[0];
-    if (file) {
-      setImageName(file.name);
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        setUploadedImage(event.target.result);
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+    setImageName(file.name);
+    try {
+      const result = await uploadCustomerImageToMongo(file, { productType: 'Custom Sticker' });
+      setUploadedImage(result.imageUrl);
+      setImageName(result.fileName || file.name);
+    } catch {
+      // Keep previous preview on validation error
     }
   };
 

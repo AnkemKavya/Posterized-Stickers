@@ -19,8 +19,7 @@ export const Search = () => {
   const [selectedOrientation, setSelectedOrientation] = useState('');
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sortBy, setSortBy] = useState('popular');
-  const maxSearchPrice = 1200;
-  const [currentMaxPrice, setCurrentMaxPrice] = useState(maxSearchPrice);
+  const [currentMaxPrice, setCurrentMaxPrice] = useState(null);
 
   const searchCategories = [
     'All Items',
@@ -50,15 +49,6 @@ export const Search = () => {
     'Minimal'
   ];
 
-  const resetFilters = () => {
-    setSelectedCategory('');
-    setSelectedTheme('');
-    setSelectedSize('');
-    setSelectedOrientation('');
-    setInStockOnly(false);
-    setCurrentMaxPrice(maxSearchPrice);
-  };
-
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     if (searchInput.trim()) {
@@ -79,6 +69,21 @@ export const Search = () => {
         )
       : [];
   }, [products, trimmed]);
+
+  const maxSearchPrice = useMemo(() => {
+    const highest = baseMatchingProducts.reduce((max, p) => Math.max(max, Number(p.price) || 0), 0);
+    return Math.max(1200, highest);
+  }, [baseMatchingProducts]);
+  const effectiveMaxPrice = currentMaxPrice ?? maxSearchPrice;
+
+  const resetFilters = () => {
+    setSelectedCategory('');
+    setSelectedTheme('');
+    setSelectedSize('');
+    setSelectedOrientation('');
+    setInStockOnly(false);
+    setCurrentMaxPrice(null);
+  };
 
   const matchingCollections = useMemo(() => {
     return trimmed
@@ -134,8 +139,8 @@ export const Search = () => {
       result = result.filter(p => p.stock > 0);
     }
 
-    if (currentMaxPrice) {
-      result = result.filter(p => p.price <= currentMaxPrice);
+    if (effectiveMaxPrice) {
+      result = result.filter(p => p.price <= effectiveMaxPrice);
     }
 
     // Sorting
@@ -152,7 +157,7 @@ export const Search = () => {
     }
 
     return result;
-  }, [baseMatchingProducts, selectedCategory, selectedTheme, selectedSize, selectedOrientation, inStockOnly, currentMaxPrice, sortBy]);
+  }, [baseMatchingProducts, selectedCategory, selectedTheme, selectedSize, selectedOrientation, inStockOnly, effectiveMaxPrice, sortBy]);
 
   return (
     <div className="search-page-container">
@@ -227,7 +232,7 @@ export const Search = () => {
             showOrientation={true}
             minPrice={99}
             maxPrice={maxSearchPrice}
-            currentMaxPrice={currentMaxPrice}
+            currentMaxPrice={effectiveMaxPrice}
             onPriceChange={setCurrentMaxPrice}
             showPrice={true}
             inStockOnly={inStockOnly}

@@ -3,22 +3,40 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Palette, ArrowLeft, Trash2, ShoppingBag } from 'lucide-react';
 import { useProfile } from '../../context/ProfileContext';
 import { useCart } from '../../context/CartContext';
+import { useProducts } from '../../context/ProductContext';
 import '../Profile/Profile.css';
 
 export const CustomDesigns = () => {
   const navigate = useNavigate();
   const { customDesigns, deleteCustomDesign } = useProfile();
   const { addToCart } = useCart();
+  const { customProducts, pricingAddons } = useProducts();
+
+  const resolveDesignPrice = (design) => {
+    const matchedCustom = customProducts.find(cp => cp.title === design.type);
+    const matchedSize = matchedCustom?.sizes?.find(s => s.name === design.size);
+    if (matchedSize) return matchedSize.price;
+    const sizeAddonMap = {
+      A5: 'custom-poster-a5',
+      A4: 'custom-poster-a4',
+      A3: 'custom-poster-a3',
+      A2: 'custom-poster-a2'
+    };
+    const addon = pricingAddons.find(a => a.id === sizeAddonMap[design.size]);
+    if (addon) return addon.price;
+    return design.size === 'A2' ? 699 : (design.size === 'A3' ? 449 : 299);
+  };
 
   const handleOrderDesign = (design) => {
     addToCart({
       id: design.id,
       title: `${design.type} — ${design.name}`,
-      price: design.size === 'A2' ? 699 : (design.size === 'A3' ? 449 : 299),
+      price: resolveDesignPrice(design),
       image: design.previewImage,
       category: 'posters'
     }, 1, {
       isCustom: true,
+      productType: design.type,
       selectedSize: design.size,
       customText: design.customText,
       customDesign: design.layout,

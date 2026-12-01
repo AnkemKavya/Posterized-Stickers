@@ -15,8 +15,20 @@ export const CollectionDetails = () => {
   const [selectedOrientation, setSelectedOrientation] = useState('');
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sortBy, setSortBy] = useState('popular');
-  const maxCollectionPrice = 1200;
-  const [currentMaxPrice, setCurrentMaxPrice] = useState(maxCollectionPrice);
+  const matchingProducts = useMemo(() => {
+    return products.filter(p =>
+      p.theme?.toLowerCase() === slug.toLowerCase() ||
+      p.tags?.some(t => t.toLowerCase() === slug.toLowerCase()) ||
+      p.title.toLowerCase().includes(slug.toLowerCase())
+    );
+  }, [products, slug]);
+
+  const maxCollectionPrice = useMemo(() => {
+    const highest = matchingProducts.reduce((max, p) => Math.max(max, Number(p.price) || 0), 0);
+    return Math.max(1200, highest);
+  }, [matchingProducts]);
+  const [currentMaxPrice, setCurrentMaxPrice] = useState(null);
+  const effectiveMaxPrice = currentMaxPrice ?? maxCollectionPrice;
 
   const currentCollection = collections.find(c => c.slug === slug) || {
     id: slug,
@@ -40,16 +52,8 @@ export const CollectionDetails = () => {
     setSelectedSize('');
     setSelectedOrientation('');
     setInStockOnly(false);
-    setCurrentMaxPrice(maxCollectionPrice);
+    setCurrentMaxPrice(null);
   };
-
-  const matchingProducts = useMemo(() => {
-    return products.filter(p =>
-      p.theme?.toLowerCase() === slug.toLowerCase() ||
-      p.tags?.some(t => t.toLowerCase() === slug.toLowerCase()) ||
-      p.title.toLowerCase().includes(slug.toLowerCase())
-    );
-  }, [products, slug]);
 
   const filteredProducts = useMemo(() => {
     let result = [...matchingProducts];
@@ -75,8 +79,8 @@ export const CollectionDetails = () => {
       result = result.filter(p => p.stock > 0);
     }
 
-    if (currentMaxPrice) {
-      result = result.filter(p => p.price <= currentMaxPrice);
+    if (effectiveMaxPrice) {
+      result = result.filter(p => p.price <= effectiveMaxPrice);
     }
 
     // Sorting
@@ -93,7 +97,7 @@ export const CollectionDetails = () => {
     }
 
     return result;
-  }, [matchingProducts, selectedCategory, selectedSize, selectedOrientation, inStockOnly, currentMaxPrice, sortBy]);
+  }, [matchingProducts, selectedCategory, selectedSize, selectedOrientation, inStockOnly, effectiveMaxPrice, sortBy]);
 
   return (
     <div className="collection-detail-page">
@@ -149,7 +153,7 @@ export const CollectionDetails = () => {
         showOrientation={true}
         minPrice={99}
         maxPrice={maxCollectionPrice}
-        currentMaxPrice={currentMaxPrice}
+        currentMaxPrice={effectiveMaxPrice}
         onPriceChange={setCurrentMaxPrice}
         showPrice={true}
         inStockOnly={inStockOnly}

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Package, Clock, ArrowLeft, MessageCircle } from 'lucide-react';
 import { useProfile } from '../../context/ProfileContext';
@@ -8,6 +8,26 @@ import '../Profile/Profile.css';
 
 export const Orders = () => {
   const { orders } = useProfile();
+  const [liveStatuses, setLiveStatuses] = useState({});
+
+  useEffect(() => {
+    const orderIds = orders.map(o => o.orderId).filter(Boolean);
+    if (orderIds.length === 0) return;
+
+    let cancelled = false;
+    fetch(`/api/orders/track?ids=${encodeURIComponent(orderIds.join(','))}`)
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (!cancelled && data?.statuses) {
+          setLiveStatuses(data.statuses);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [orders]);
 
   const handleInquireOrder = (order) => {
     whatsappService.openWhatsApp(
@@ -46,7 +66,7 @@ export const Orders = () => {
                 </div>
                 <span className="order-status-badge">
                   <Clock size={12} />
-                  <span>{order.status}</span>
+                  <span>{liveStatuses[order.orderId]?.status || order.status}</span>
                 </span>
               </div>
 

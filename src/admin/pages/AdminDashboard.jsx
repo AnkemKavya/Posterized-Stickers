@@ -69,6 +69,9 @@ export const AdminDashboard = () => {
     weekVisitors: 0,
     monthVisitors: 0,
     registeredUsers: 0,
+    savedCustomerProfiles: 0,
+    totalWishlists: 0,
+    totalWishlistedItems: 0,
     activeUsers: 0,
     activeVisitors: 0,
     activeCustomerUsers: 0,
@@ -111,7 +114,7 @@ export const AdminDashboard = () => {
     {
       label: 'Registered / Logged-in Users',
       value: stats.registeredUsers,
-      sub: 'No forced customer login',
+      sub: `${stats.savedCustomerProfiles || 0} saved profiles · ${stats.totalWishlistedItems || 0} wishlisted items`,
       icon: UserCheck,
       tone: 'slate'
     },
@@ -146,8 +149,10 @@ export const AdminDashboard = () => {
   ];
 
   const userActivity = data?.userActivity || [];
+  const savedCustomers = data?.savedCustomers || [];
   const anonymousVisitors = data?.anonymousVisitors || [];
   const adminLogins = data?.adminLogins || [];
+  const adminActivities = data?.adminActivities || [];
   const deviceBreakdown = data?.deviceBreakdown || [];
   const recentOrders = data?.recentOrders || [];
   const recentPriceChanges = data?.recentPriceChanges || [];
@@ -339,11 +344,29 @@ export const AdminDashboard = () => {
               <button
                 type="button"
                 role="tab"
+                aria-selected={activityTab === 'profiles'}
+                className={`activity-tab-btn ${activityTab === 'profiles' ? 'active' : ''}`}
+                onClick={() => setActivityTab('profiles')}
+              >
+                User Details ({savedCustomers.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={activityTab === 'visitors'}
                 className={`activity-tab-btn ${activityTab === 'visitors' ? 'active' : ''}`}
                 onClick={() => setActivityTab('visitors')}
               >
                 Anonymous Visitors ({anonymousVisitors.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activityTab === 'adminActivities'}
+                className={`activity-tab-btn ${activityTab === 'adminActivities' ? 'active' : ''}`}
+                onClick={() => setActivityTab('adminActivities')}
+              >
+                Admin Activities ({adminActivities.length})
               </button>
               <button
                 type="button"
@@ -400,6 +423,48 @@ export const AdminDashboard = () => {
             )
           )}
 
+          {activityTab === 'profiles' && (
+            savedCustomers.length === 0 ? (
+              <div className="honest-empty-state">
+                <Users size={28} />
+                <h4>No Saved Customer Details Yet</h4>
+                <p>
+                  When shoppers save their name, phone, delivery addresses, or custom designs in Profile or Checkout, their details are stored in MongoDB and displayed here.
+                </p>
+              </div>
+            ) : (
+              <div className="admin-table-wrap">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Customer Name</th>
+                      <th>Phone / Email</th>
+                      <th>Location</th>
+                      <th>Addresses</th>
+                      <th>Custom Designs</th>
+                      <th>Last Updated</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {savedCustomers.map(cust => {
+                      const dt = formatDateTimeParts(cust.updatedAt || cust.lastActiveAt);
+                      return (
+                        <tr key={cust.id}>
+                          <td><strong>{cust.name || 'Guest Customer'}</strong></td>
+                          <td>{[cust.phone, cust.email].filter(Boolean).join(' · ') || '—'}</td>
+                          <td>{[cust.city, cust.state].filter(Boolean).join(', ') || '—'}</td>
+                          <td>{cust.addressesCount}</td>
+                          <td>{cust.customDesignsCount}</td>
+                          <td>{dt.date}, {dt.time}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )
+          )}
+
           {activityTab === 'visitors' && (
             anonymousVisitors.length === 0 ? (
               <div className="honest-empty-state">
@@ -436,6 +501,46 @@ export const AdminDashboard = () => {
                           <td><strong>{v.totalVisits}</strong></td>
                           <td>{v.pageViews}</td>
                           <td><span className="path-chip">{v.lastPath || '/'}</span></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )
+          )}
+
+          {activityTab === 'adminActivities' && (
+            adminActivities.length === 0 ? (
+              <div className="honest-empty-state">
+                <Activity size={28} />
+                <h4>No Admin Activities Recorded Yet</h4>
+                <p>
+                  Admin logins, order status updates, product price edits, and catalog changes are logged directly in MongoDB.
+                </p>
+              </div>
+            ) : (
+              <div className="admin-table-wrap">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Admin</th>
+                      <th>Action</th>
+                      <th>Summary</th>
+                      <th>Target ID</th>
+                      <th>Date &amp; Time</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {adminActivities.map(act => {
+                      const dt = formatDateTimeParts(act.createdAt);
+                      return (
+                        <tr key={act.id}>
+                          <td><strong>{act.adminName}</strong></td>
+                          <td><span className="action-badge">{act.action}</span></td>
+                          <td>{act.summary}</td>
+                          <td>{act.targetId ? <code className="visitor-id-code">{act.targetId}</code> : '—'}</td>
+                          <td>{dt.date}, {dt.time}</td>
                         </tr>
                       );
                     })}

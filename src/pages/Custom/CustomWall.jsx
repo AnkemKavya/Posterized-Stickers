@@ -10,7 +10,7 @@ import {
   RiCheckLine
 } from 'react-icons/ri';
 import { useCart } from '../../context/CartContext';
-import { products } from '../../data/products';
+import { useProducts } from '../../context/ProductContext';
 import { generateWhatsAppOrder, openWhatsApp } from '../../utils/whatsapp';
 import { formatPrice } from '../../utils/formatPrice';
 import { QuantitySelector } from '../../components/QuantitySelector/QuantitySelector';
@@ -19,14 +19,17 @@ import './Custom.css';
 export const CustomWall = () => {
   const navigate = useNavigate();
   const { addToCart } = useCart();
+  const { products } = useProducts();
 
   // Initial preset posters on the wall
-  const defaultSelection = [
-    { ...products[0], quantity: 1, selectedSize: 'A3' },
-    { ...products[4], quantity: 1, selectedSize: 'A3' },
-    { ...products[9], quantity: 1, selectedSize: 'A4' },
-    { ...products[5], quantity: 1, selectedSize: 'A4' },
-  ];
+  const defaultSelection = products.length >= 4
+    ? [
+        { ...products[0], quantity: 1, selectedSize: 'A3' },
+        { ...products[2], quantity: 1, selectedSize: 'A3' },
+        { ...products[4], quantity: 1, selectedSize: 'A4' },
+        { ...products[5], quantity: 1, selectedSize: 'A4' },
+      ]
+    : [];
 
   const [wallItems, setWallItems] = useState(defaultSelection);
   const [catalogPickerOpen, setCatalogPickerOpen] = useState(false);

@@ -27,8 +27,12 @@ export const Posters = () => {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sortBy, setSortBy] = useState(initialSort);
 
-  const maxPosterPrice = 1200;
-  const [currentMaxPrice, setCurrentMaxPrice] = useState(maxPosterPrice);
+  const maxPosterPrice = useMemo(() => {
+    const highest = posterProducts.reduce((max, p) => Math.max(max, Number(p.price) || 0), 0);
+    return Math.max(1200, highest);
+  }, [posterProducts]);
+  const [currentMaxPrice, setCurrentMaxPrice] = useState(null);
+  const effectiveMaxPrice = currentMaxPrice ?? maxPosterPrice;
 
   const posterCategories = [
     'All Posters',
@@ -64,7 +68,7 @@ export const Posters = () => {
     setSelectedSize('');
     setSelectedOrientation('');
     setInStockOnly(false);
-    setCurrentMaxPrice(maxPosterPrice);
+    setCurrentMaxPrice(null);
     setSearchParams({});
   };
 
@@ -129,8 +133,8 @@ export const Posters = () => {
       result = result.filter(p => p.stock > 0);
     }
 
-    if (currentMaxPrice) {
-      result = result.filter(p => p.price <= currentMaxPrice);
+    if (effectiveMaxPrice) {
+      result = result.filter(p => p.price <= effectiveMaxPrice);
     }
 
     // Sorting
@@ -156,7 +160,7 @@ export const Posters = () => {
     selectedSize,
     selectedOrientation,
     inStockOnly,
-    currentMaxPrice,
+    effectiveMaxPrice,
     sortBy
   ]);
 
@@ -194,7 +198,7 @@ export const Posters = () => {
         showOrientation={true}
         minPrice={99}
         maxPrice={maxPosterPrice}
-        currentMaxPrice={currentMaxPrice}
+        currentMaxPrice={effectiveMaxPrice}
         onPriceChange={setCurrentMaxPrice}
         showPrice={true}
         inStockOnly={inStockOnly}

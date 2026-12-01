@@ -12,6 +12,7 @@ import {
 import { useCart } from '../../context/CartContext';
 import { useProfile } from '../../context/ProfileContext';
 import { whatsappService } from '../../services/whatsappService';
+import { getVisitorId } from '../../services/visitorService';
 import { formatPrice } from '../../utils/currency';
 import { STORE_CONFIG } from '../../config/storeConfig';
 import './Checkout.css';
@@ -104,9 +105,32 @@ export const Checkout = () => {
       }))
     });
 
-    // Open WhatsApp with encoded message
+    // Open WhatsApp synchronously within user submit gesture so popups are never blocked
     whatsappService.openWhatsApp(previewMessage);
     setOrderSentNotice(true);
+
+    // Record order in backend database for the Admin Orders workflow
+    try {
+      fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({
+          orderId,
+          customerDetails: {
+            ...customerToSave,
+            notes: (customerDetails.notes || '').trim()
+          },
+          items: cartItems,
+          totals,
+          whatsappNumber: STORE_CONFIG.whatsappNumber,
+          whatsappMessage: previewMessage,
+          visitorId: getVisitorId()
+        })
+      }).catch(() => {});
+    } catch {
+      // Do not interrupt WhatsApp customer ordering flow
+    }
   };
 
   const handleCopyMessage = () => {

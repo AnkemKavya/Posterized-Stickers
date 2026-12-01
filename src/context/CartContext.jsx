@@ -1,10 +1,13 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { storageService, StorageKeys } from '../services/storageService';
 import { calculateCartTotals } from '../utils/cartCalculations';
+import { useProducts } from './ProductContext';
 
 const CartContext = createContext(null);
 
 export const CartProvider = ({ children }) => {
+  const { products, deliverySettings, isCatalogLoaded } = useProducts();
+
   // Initialize from LocalStorage
   const [cartItems, setCartItems] = useState(() => {
     return storageService.get(StorageKeys.CART, [
@@ -33,6 +36,29 @@ export const CartProvider = ({ children }) => {
   });
 
   const [toastMessage, setToastMessage] = useState(null);
+
+  // Sync non-custom catalog item prices whenever backend product prices update
+  useEffect(() => {
+    if (!isCatalogLoaded || products.length === 0) return;
+
+    setCartItems(prev => {
+      let changed = false;
+      const next = prev.map(item => {
+        if (item.isCustom) return item;
+        const liveProduct = products.find(p => p.id === item.id);
+        if (!liveProduct) return item;
+
+        const sizeMatch = liveProduct.sizes?.find(s => s.name === item.selectedSize);
+        const livePrice = sizeMatch ? sizeMatch.price : liveProduct.price;
+        if (Number(livePrice) !== Number(item.price)) {
+          changed = true;
+          return { ...item, price: Number(livePrice) };
+        }
+        return item;
+      });
+      return changed ? next : prev;
+    });
+  }, [products, isCatalogLoaded]);
 
   // Sync to LocalStorage on change
   useEffect(() => {
@@ -83,10 +109,12 @@ export const CartProvider = ({ children }) => {
         selectedSize,
         image: options.previewImage || product.image,
         category: product.category,
+        productType: options.productType || product.subCategory || product.category,
         isCustom: !!options.isCustom,
         customText: options.customText || '',
         customDesign: options.customDesign || '',
         customInstructions: options.customInstructions || '',
+        uploadedFileName: options.uploadedFileName || '',
         addedAt: new Date().toISOString()
       };
 
@@ -119,7 +147,7 @@ export const CartProvider = ({ children }) => {
     setCartItems([]);
   };
 
-  const totals = calculateCartTotals(cartItems);
+  const totals = calculateCartTotals(cartItems, deliverySettings);
 
   return (
     <CartContext.Provider

@@ -24,8 +24,12 @@ export const Stickers = () => {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sortBy, setSortBy] = useState(initialSort);
 
-  const maxStickerPrice = 500;
-  const [currentMaxPrice, setCurrentMaxPrice] = useState(maxStickerPrice);
+  const maxStickerPrice = useMemo(() => {
+    const highest = stickerProducts.reduce((max, p) => Math.max(max, Number(p.price) || 0), 0);
+    return Math.max(500, highest);
+  }, [stickerProducts]);
+  const [currentMaxPrice, setCurrentMaxPrice] = useState(null);
+  const effectiveMaxPrice = currentMaxPrice ?? maxStickerPrice;
 
   const stickerCategories = [
     'All Stickers',
@@ -58,7 +62,7 @@ export const Stickers = () => {
     setSelectedCategory('');
     setSelectedTheme('');
     setInStockOnly(false);
-    setCurrentMaxPrice(maxStickerPrice);
+    setCurrentMaxPrice(null);
     setSearchParams({});
   };
 
@@ -102,8 +106,8 @@ export const Stickers = () => {
       result = result.filter(p => p.stock > 0);
     }
 
-    if (currentMaxPrice) {
-      result = result.filter(p => p.price <= currentMaxPrice);
+    if (effectiveMaxPrice) {
+      result = result.filter(p => p.price <= effectiveMaxPrice);
     }
 
     if (sortBy === 'newest') {
@@ -125,7 +129,7 @@ export const Stickers = () => {
     selectedTheme,
     initialSpace,
     inStockOnly,
-    currentMaxPrice,
+    effectiveMaxPrice,
     sortBy
   ]);
 
@@ -157,7 +161,7 @@ export const Stickers = () => {
         showOrientation={false}
         minPrice={49}
         maxPrice={maxStickerPrice}
-        currentMaxPrice={currentMaxPrice}
+        currentMaxPrice={effectiveMaxPrice}
         onPriceChange={setCurrentMaxPrice}
         showPrice={true}
         inStockOnly={inStockOnly}

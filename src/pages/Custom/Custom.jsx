@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Upload,
@@ -20,10 +20,12 @@ import {
 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { useProfile } from '../../context/ProfileContext';
+import { useProducts } from '../../context/ProductContext';
+import { uploadCustomerImageToMongo } from '../../services/imageUploadService';
 import { formatPrice } from '../../utils/currency';
 import './Custom.css';
 
-const CUSTOM_TYPES = [
+const DEFAULT_CUSTOM_TYPES = [
   {
     id: 'custom-poster',
     name: 'Custom Poster',
@@ -102,16 +104,41 @@ export const Custom = () => {
   const navigate = useNavigate();
   const { addToCart } = useCart();
   const { saveCustomDesign } = useProfile();
+  const { customProducts, pricingAddons } = useProducts();
   const fileInputRef = useRef(null);
 
-  // Active product type for the studio
-  const [selectedProduct, setSelectedProduct] = useState(CUSTOM_TYPES[0]);
+  // Merge live backend pricing into custom studio product cards
+  const customTypes = useMemo(() => {
+    if (!customProducts || customProducts.length === 0) return DEFAULT_CUSTOM_TYPES;
+    const byId = new Map(customProducts.map(cp => [cp.id, cp]));
+    return DEFAULT_CUSTOM_TYPES
+      .filter(base => byId.size === 0 || byId.has(base.id))
+      .map(base => {
+        const live = byId.get(base.id);
+        return live
+          ? {
+              ...base,
+              name: live.title || base.name,
+              price: live.price,
+              sizes: live.sizes
+            }
+          : base;
+      });
+  }, [customProducts]);
+
+  // Active product ID for the studio
+  const [selectedProductId, setSelectedProductId] = useState(DEFAULT_CUSTOM_TYPES[0].id);
+  const selectedProduct = useMemo(() => {
+    return customTypes.find(t => t.id === selectedProductId) || customTypes[0] || DEFAULT_CUSTOM_TYPES[0];
+  }, [customTypes, selectedProductId]);
 
   // Step state
   const [currentStep, setCurrentStep] = useState(1);
 
   // Configuration Fields
   const [uploadedImage, setUploadedImage] = useState(null);
+  const [uploadedFileName, setUploadedFileName] = useState('');
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [customTitle, setCustomTitle] = useState('');
   const [customQuote, setCustomQuote] = useState('');
   const [customInstructions, setCustomInstructions] = useState('');
@@ -119,18 +146,54 @@ export const Custom = () => {
   const [selectedDesign, setSelectedDesign] = useState('Minimal');
   const [uploadError, setUploadError] = useState('');
 
-  const posterSizes = [
-    { name: 'A5', label: 'A5 (15x21 cm)', price: 249 },
-    { name: 'A4', label: 'A4 (21x30 cm)', price: 349 },
-    { name: 'A3', label: 'A3 (30x42 cm)', price: 499 },
-    { name: 'A2', label: 'A2 (42x60 cm)', price: 749 }
-  ];
+  const posterSizes = useMemo(() => {
+    const addonPrice = (id, fallback) => {
+      const found = pricingAddons.find(a => a.id === id);
+      return found ? found.price : fallback;
+    };
+    const productSizes = selectedProduct.type === 'poster' && selectedProduct.sizes?.length
+      ? selectedProduct.sizes
+      : null;
 
-  const stickerSizes = [
-    { name: 'Single 3"', label: 'Single Die-Cut (3 inch)', price: 129 },
-    { name: 'Pack of 5', label: 'Pack of 5 Die-Cuts', price: 249 },
-    { name: 'Sheet of 12', label: 'Sticker Sheet (12 designs)', price: 399 }
-  ];
+    if (productSizes) {
+      return productSizes.map(s => ({
+        name: s.name,
+        label: s.dimensions || s.name,
+        price: s.price
+      }));
+    }
+
+    return [
+      { name: 'A5', label: 'A5 (15x21 cm)', price: addonPrice('custom-poster-a5', 249) },
+      { name: 'A4', label: 'A4 (21x30 cm)', price: addonPrice('custom-poster-a4', 349) },
+      { name: 'A3', label: 'A3 (30x42 cm)', price: addonPrice('custom-poster-a3', 499) },
+      { name: 'A2', label: 'A2 (42x60 cm)', price: addonPrice('custom-poster-a2', 749) }
+    ];
+  }, [selectedProduct, pricingAddons]);
+
+  const stickerSizes = useMemo(() => {
+    const addonPrice = (id, fallback) => {
+      const found = pricingAddons.find(a => a.id === id);
+      return found ? found.price : fallback;
+    };
+    const productSizes = selectedProduct.type === 'sticker' && selectedProduct.sizes?.length
+      ? selectedProduct.sizes
+      : null;
+
+    if (productSizes) {
+      return productSizes.map(s => ({
+        name: s.name,
+        label: s.dimensions || s.name,
+        price: s.price
+      }));
+    }
+
+    return [
+      { name: 'Single 3"', label: 'Single Die-Cut (3 inch)', price: addonPrice('custom-sticker-single', 129) },
+      { name: 'Pack of 5', label: 'Pack of 5 Die-Cuts', price: addonPrice('custom-sticker-pack5', 249) },
+      { name: 'Sheet of 12', label: 'Sticker Sheet (12 designs)', price: addonPrice('custom-sticker-sheet12', 399) }
+    ];
+  }, [selectedProduct, pricingAddons]);
 
   const activeSizes = selectedProduct.type === 'poster' ? posterSizes : stickerSizes;
 
@@ -141,33 +204,28 @@ export const Custom = () => {
     { id: 'Photo-focused', label: 'Gallery Museum Matte', desc: 'Classic black line inner matte framing' }
   ];
 
-  const handleImageUpload = (e) => {
+  const handleImageUpload = async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
 
-    // Validate type
-    const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
-    if (!validTypes.includes(file.type)) {
-      setUploadError('Please upload a valid JPG, PNG, or WebP image.');
-      return;
-    }
-
-    // Validate size (< 15MB)
-    if (file.size > 15 * 1024 * 1024) {
-      setUploadError('Image size exceeds 15MB limit. Please choose a smaller file.');
-      return;
-    }
-
     setUploadError('');
-    const reader = new FileReader();
-    reader.onload = (loadEvent) => {
-      setUploadedImage(loadEvent.target.result);
-    };
-    reader.readAsDataURL(file);
+    setIsUploadingImage(true);
+    try {
+      const result = await uploadCustomerImageToMongo(file, {
+        productType: selectedProduct.name
+      });
+      setUploadedImage(result.imageUrl);
+      setUploadedFileName(result.fileName || file.name);
+    } catch (err) {
+      setUploadError(err.message || 'Unable to process uploaded image.');
+    } finally {
+      setIsUploadingImage(false);
+    }
   };
 
   const removeUploadedImage = () => {
     setUploadedImage(null);
+    setUploadedFileName('');
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -187,12 +245,14 @@ export const Custom = () => {
 
     addToCart(productPayload, 1, {
       isCustom: true,
+      productType: selectedProduct.name,
       selectedSize,
       customPrice: getCurrentPrice(),
       customText: customTitle || customQuote,
       customDesign: selectedDesign,
       customInstructions,
-      previewImage: uploadedImage || selectedProduct.image
+      previewImage: uploadedImage || selectedProduct.image,
+      uploadedFileName
     });
 
     // Save to user custom designs history
@@ -223,7 +283,7 @@ export const Custom = () => {
 
       {/* 8 Custom Product Cards */}
       <div className="custom-types-grid">
-        {CUSTOM_TYPES.map((type) => {
+        {customTypes.map((type) => {
           const Icon = type.icon;
           const isSelected = selectedProduct.id === type.id;
           return (
@@ -234,13 +294,13 @@ export const Custom = () => {
               tabIndex={0}
               aria-pressed={isSelected}
               onClick={() => {
-                setSelectedProduct(type);
+                setSelectedProductId(type.id);
                 setSelectedSize(type.type === 'poster' ? 'A4' : 'Single 3"');
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  setSelectedProduct(type);
+                  setSelectedProductId(type.id);
                   setSelectedSize(type.type === 'poster' ? 'A4' : 'Single 3"');
                 }
               }}
@@ -305,7 +365,9 @@ export const Custom = () => {
               <div className="uploaded-preview-bar">
                 <img src={uploadedImage} alt="Uploaded thumbnail" className="uploaded-thumb" />
                 <div className="uploaded-meta">
-                  <span className="upload-success-text">Image ready for print</span>
+                  <span className="upload-success-text">
+                    {isUploadingImage ? 'Saving image...' : 'Image ready for print'}
+                  </span>
                   <button
                     type="button"
                     className="replace-btn"

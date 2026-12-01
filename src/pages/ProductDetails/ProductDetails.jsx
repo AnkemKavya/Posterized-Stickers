@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   Heart,
@@ -23,11 +23,12 @@ import './ProductDetails.css';
 export const ProductDetails = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { products, getProductById, addRecentlyViewed, recentlyViewedIds } = useProducts();
+  const { products, getProductById, addRecentlyViewed, recentlyViewedIds, isCatalogLoaded } = useProducts();
   const { addToCart } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
 
-  const product = getProductById(id) || products[0];
+  const product = getProductById(id) || (isCatalogLoaded ? products[0] : null);
+  const lastSyncedIdRef = useRef(null);
 
   // Gallery main image
   const [activeImage, setActiveImage] = useState(product?.image);
@@ -36,9 +37,10 @@ export const ProductDetails = () => {
   );
   const [quantity, setQuantity] = useState(1);
 
-  // Sync state when ID changes
+  // Sync state only when product ID changes or product first loads
   useEffect(() => {
-    if (product) {
+    if (product && lastSyncedIdRef.current !== `${id}:${product.id}`) {
+      lastSyncedIdRef.current = `${id}:${product.id}`;
       setActiveImage(product.image);
       setSelectedSize(product.sizes ? product.sizes[0]?.name : 'Standard');
       setQuantity(1);
@@ -46,6 +48,14 @@ export const ProductDetails = () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, [id, product]);
+
+  if (!isCatalogLoaded && !product) {
+    return (
+      <div className="product-not-found">
+        <p>Loading product...</p>
+      </div>
+    );
+  }
 
   if (!product) {
     return (
