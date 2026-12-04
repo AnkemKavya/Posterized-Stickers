@@ -1,35 +1,48 @@
 .home-container {
   display: flex;
   flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .home-section {
   margin-bottom: 38px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
-/* Category Grid: 4 items in a row matching screenshot */
+/* Category Grid: 4 items in a row */
 .categories-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
+  width: 100%;
+  min-width: 0;
 }
 
-/* Space Grid: 5 items in a row matching screenshot */
+/* Space Grid: 5 items in a row */
 .spaces-row-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;
+  width: 100%;
+  min-width: 0;
 }
 
-/* Trending Now: Carousel Row with exactly 6 items */
+/* Trending Now: Carousel Row with 6 items */
 .trending-carousel-row {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 14px;
   overflow-x: auto;
   scrollbar-width: none;
   scroll-behavior: smooth;
   padding-bottom: 4px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .trending-carousel-row::-webkit-scrollbar {
@@ -38,13 +51,16 @@
 
 .trending-carousel-item {
   min-width: 0;
+  width: 100%;
 }
 
 /* 4 Column Grid for New Arrivals & Best Sellers */
 .products-horizontal-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
+  width: 100%;
+  min-width: 0;
 }
 
 /* Wall Promo Banner */
@@ -57,10 +73,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 32px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .wall-promo-text {
   flex: 1.2;
+  min-width: 0;
 }
 
 .promo-badge {
@@ -92,10 +112,18 @@
   max-width: 500px;
 }
 
+.promo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .wall-preview-grid {
   flex: 1;
+  min-width: 0;
+  width: 100%;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -105,6 +133,9 @@
   border: 1px solid var(--border-card);
   background-color: var(--bg-muted);
   text-decoration: none;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
   transition: transform var(--transition-fast);
 }
 
@@ -136,11 +167,15 @@
   color: #FFFFFF;
   border-radius: var(--radius-md);
   padding: 40px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   background-image: radial-gradient(circle at 90% 10%, rgba(255, 255, 255, 0.08) 0%, transparent 60%);
 }
 
 .custom-banner-content {
   max-width: 580px;
+  min-width: 0;
 }
 
 .custom-banner-eyebrow {
@@ -182,62 +217,113 @@
 /* Collections Grid */
 .collections-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
+  width: 100%;
+  min-width: 0;
 }
 
 /* Responsive */
 @media (max-width: 1200px) {
   .trending-carousel-row {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 900px) {
+  .home-section {
+    margin-bottom: 30px;
+  }
+
   .categories-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
   }
 
   .spaces-row-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
   }
 
   .trending-carousel-row {
     display: flex;
     overflow-x: auto;
+    gap: 12px;
+    scroll-snap-type: x mandatory;
   }
 
   .trending-carousel-item {
-    min-width: 180px;
+    flex: 0 0 calc((100% - 12px) / 2);
+    max-width: calc((100% - 12px) / 2);
+    min-width: 0;
+    scroll-snap-align: start;
   }
 
   .products-horizontal-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
   }
 
   .wall-promo-card {
     flex-direction: column;
+    padding: 22px 18px;
+    gap: 22px;
+  }
+
+  .wall-promo-text {
+    width: 100%;
   }
 
   .collections-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
   }
 }
 
 @media (max-width: 600px) {
   .spaces-row-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
 
   .collections-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
 
   .custom-banner-card {
-    padding: 24px 20px;
+    padding: 22px 16px;
   }
 
   .custom-banner-title {
     font-size: 24px;
+  }
+
+  .promo-heading {
+    font-size: 22px;
+  }
+}
+
+@media (max-width: 480px) {
+  .categories-grid,
+  .products-horizontal-grid {
+    gap: 10px;
+  }
+
+  .trending-carousel-row {
+    gap: 10px;
+  }
+
+  .trending-carousel-item {
+    flex: 0 0 calc((100% - 10px) / 2);
+    max-width: calc((100% - 10px) / 2);
+  }
+
+  .wall-promo-card {
+    padding: 18px 14px;
+  }
+
+  .wall-preview-grid {
+    gap: 10px;
   }
 }

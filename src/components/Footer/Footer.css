@@ -3,16 +3,21 @@
   border-top: 1px solid var(--border-subtle);
   margin-top: 50px;
   padding: 48px 28px 28px 28px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .footer-inner {
   max-width: 1400px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr 1fr;
+  grid-template-columns: 2fr minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 40px;
   padding-bottom: 40px;
   border-bottom: 1px solid var(--border-subtle);
+  width: 100%;
+  min-width: 0;
 }
 
 .brand-col {
@@ -113,13 +118,19 @@
 }
 
 @media (max-width: 900px) {
+  .app-footer {
+    padding: 34px 16px 24px 16px;
+    margin-top: 36px;
+  }
+
   .footer-inner {
-    grid-template-columns: 1fr 1fr;
-    gap: 30px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
   }
 
   .brand-col {
     grid-column: 1 / -1;
+    padding-right: 0;
   }
 
   .footer-bottom {
@@ -131,6 +142,6 @@
 
 @media (max-width: 500px) {
   .footer-inner {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }

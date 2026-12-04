@@ -1,7 +1,10 @@
 .settings-page-container {
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 24px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .settings-header {
@@ -26,6 +29,8 @@
   flex-direction: column;
   gap: 16px;
   max-width: 800px;
+  width: 100%;
+  min-width: 0;
 }
 
 .settings-card {
@@ -36,6 +41,9 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .settings-card-header {
@@ -216,4 +224,28 @@
 
 .btn-danger-action:hover {
   background-color: #B91C1C;
+}
+
+@media (max-width: 600px) {
+  .settings-title {
+    font-size: 22px;
+  }
+
+  .settings-card {
+    padding: 18px 14px;
+  }
+
+  .settings-card-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .modal-dialog {
+    padding: 20px 16px;
+  }
+
+  .modal-actions-row {
+    flex-wrap: wrap;
+  }
 }

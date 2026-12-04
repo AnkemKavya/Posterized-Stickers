@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Palette, ArrowLeft, Trash2, ShoppingBag } from 'lucide-react';
+import { Palette, Trash2, ShoppingBag } from 'lucide-react';
+import { BackButton } from '../../components/BackButton/BackButton';
 import { useProfile } from '../../context/ProfileContext';
 import { useCart } from '../../context/CartContext';
 import { useProducts } from '../../context/ProductContext';
@@ -48,10 +49,7 @@ export const CustomDesigns = () => {
   return (
     <div className="profile-sub-page">
       <div className="sub-page-header">
-        <Link to="/profile" className="back-link">
-          <ArrowLeft size={14} />
-          <span>Back to Profile</span>
-        </Link>
+        <BackButton fallbackPath="/profile" />
         <div className="title-with-btn">
           <div>
             <h1 className="sub-page-title">Saved Custom Designs</h1>

@@ -1,7 +1,10 @@
 .custom-studio-page {
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 28px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .studio-header {
@@ -41,9 +44,10 @@
 /* 8 Custom Types Grid */
 .custom-types-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   width: 100%;
+  min-width: 0;
 }
 
 .custom-type-card {
@@ -174,16 +178,22 @@
 /* Customizer Workspace (Left Controls + Right Preview) */
 .customizer-workspace {
   display: grid;
-  grid-template-columns: 1.2fr 1fr;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 32px;
   align-items: flex-start;
   margin-top: 16px;
+  width: 100%;
+  min-width: 0;
 }
 
-.custom-controls-column {
+.custom-controls-column,
+.custom-preview-column {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
 }
 
 .controls-header {
@@ -214,6 +224,9 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .config-label {
@@ -340,8 +353,10 @@
 /* Size Options */
 .size-options-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+  width: 100%;
+  min-width: 0;
 }
 
 .size-select-card {
@@ -444,6 +459,8 @@
 
 .custom-submit-btn {
   width: 100%;
+  white-space: normal;
+  text-align: center;
 }
 
 /* Right Mockup Preview */
@@ -458,6 +475,9 @@
   border-radius: var(--radius-md);
   overflow: hidden;
   box-shadow: var(--shadow-sm);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .preview-top-bar {
@@ -600,7 +620,7 @@
 
 @media (max-width: 1100px) {
   .customizer-workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .custom-preview-column {
@@ -611,7 +631,7 @@
 /* Tablet (3 columns - matching Wishlist & Collections) */
 @media (max-width: 1024px) {
   .custom-types-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
   }
 }
@@ -619,7 +639,7 @@
 /* Small tablet / large mobile (2 columns) */
 @media (max-width: 768px) {
   .custom-types-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
 
@@ -643,7 +663,7 @@
 
 @media (max-width: 600px) {
   .size-options-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -666,7 +686,7 @@
   }
 
   .custom-types-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 
@@ -692,11 +712,7 @@
   .type-desc {
     font-size: 11px;
     line-height: 1.35;
-    margin-bottom: 8px;
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    margin-bottom: 4px;
   }
 
   .type-price-row {

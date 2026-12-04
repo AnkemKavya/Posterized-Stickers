@@ -1,21 +1,27 @@
 .search-page-container {
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 24px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .search-header-card {
   background-color: var(--bg-card);
   border: 1px solid var(--border-card);
   border-radius: var(--radius-md);
-  padding: 32px;
+  padding: 24px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .search-page-title {
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 800;
   color: var(--text-primary);
 }
@@ -23,24 +29,66 @@
 .search-page-form {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   background-color: var(--bg-input);
   border: 1px solid var(--border-card);
   border-radius: var(--radius-sm);
-  padding: 8px 12px;
+  padding: 6px 8px 6px 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.search-page-form:focus-within {
+  background-color: var(--bg-content);
+  border-color: var(--border-focus);
 }
 
 .search-bar-icon {
   color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .search-page-input {
   flex: 1;
+  min-width: 0;
+  width: 100%;
   background: transparent;
   border: none;
   outline: none;
   font-size: 14px;
   color: var(--text-primary);
+}
+
+.search-submit-btn {
+  flex-shrink: 0;
+}
+
+.search-voice-feedback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+}
+
+.search-voice-feedback.listening {
+  background-color: #fef2f2;
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.search-voice-feedback.error {
+  background-color: #fffbeb;
+  color: #b45309;
+  font-weight: 500;
+}
+
+.search-single-empty-msg {
+  font-size: 14px;
+  color: var(--text-secondary);
+  padding: 6px 2px 2px 2px;
+  word-break: break-word;
 }
 
 .search-query-summary {
@@ -52,4 +100,31 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 600px) {
+  .search-page-container {
+    gap: 18px;
+  }
+
+  .search-header-card {
+    padding: 16px 14px;
+    gap: 12px;
+  }
+
+  .search-page-title {
+    font-size: 20px;
+  }
+
+  .search-page-form {
+    gap: 6px;
+    padding: 5px 6px 5px 10px;
+  }
+
+  .search-submit-btn {
+    padding: 7px 12px;
+    font-size: 12.5px;
+  }
 }

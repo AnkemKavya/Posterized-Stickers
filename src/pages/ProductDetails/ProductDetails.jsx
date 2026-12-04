@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { QuantitySelector } from '../../components/QuantitySelector/QuantitySelector';
 import { ProductCard } from '../../components/ProductCard/ProductCard';
+import { BackButton } from '../../components/BackButton/BackButton';
+import { ExpandableDescription } from '../../components/ExpandableDescription/ExpandableDescription';
 import { useProducts } from '../../context/ProductContext';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
@@ -100,6 +102,8 @@ export const ProductDetails = () => {
 
   return (
     <div className="product-details-container">
+      <BackButton fallbackPath={`/${product.category || 'posters'}`} />
+
       {/* Breadcrumb Navigation */}
       <nav className="breadcrumbs" aria-label="Breadcrumb">
         <Link to="/">Home</Link>
@@ -273,15 +277,21 @@ export const ProductDetails = () => {
           {/* Product Description */}
           <div className="product-description-box">
             <h3 className="section-mini-heading">Description</h3>
-            <p className="desc-text">{product.description}</p>
-
-            {product.features && (
-              <ul className="features-bullet-list">
-                {product.features.map((feat, index) => (
-                  <li key={index}>{feat}</li>
-                ))}
-              </ul>
-            )}
+            <ExpandableDescription
+              text={product.description}
+              maxLines={2}
+              charThreshold={80}
+              resetKey={product.id}
+              textClassName="desc-text"
+            >
+              {product.features && product.features.length > 0 && (
+                <ul className="features-bullet-list">
+                  {product.features.map((feat, index) => (
+                    <li key={index}>{feat}</li>
+                  ))}
+                </ul>
+              )}
+            </ExpandableDescription>
           </div>
         </div>
       </div>

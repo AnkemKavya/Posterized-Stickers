@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { MapPin, Plus, Trash2, Edit, Check, ArrowLeft } from 'lucide-react';
+import { Trash2, Plus } from 'lucide-react';
+import { BackButton } from '../../components/BackButton/BackButton';
 import { useProfile } from '../../context/ProfileContext';
 import '../Profile/Profile.css';
 
@@ -36,10 +36,7 @@ export const Addresses = () => {
   return (
     <div className="profile-sub-page">
       <div className="sub-page-header">
-        <Link to="/profile" className="back-link">
-          <ArrowLeft size={14} />
-          <span>Back to Profile</span>
-        </Link>
+        <BackButton fallbackPath="/profile" />
         <div className="title-with-btn">
           <div>
             <h1 className="sub-page-title">Saved Addresses</h1>

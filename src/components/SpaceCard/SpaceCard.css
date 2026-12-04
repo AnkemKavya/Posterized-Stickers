@@ -6,6 +6,9 @@
   border-radius: var(--radius-md);
   overflow: hidden;
   text-decoration: none;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
 }
 
@@ -42,11 +45,20 @@
   color: var(--text-primary);
   font-size: 13px;
   font-weight: 600;
+  width: 100%;
+  min-width: 0;
+}
+
+.space-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .space-icon {
   color: var(--text-secondary);
   stroke-width: 2.1;
+  flex-shrink: 0;
 }
 
 .space-card:hover .space-icon {

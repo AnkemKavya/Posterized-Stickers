@@ -1,11 +1,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Heart } from 'lucide-react';
+import { ExpandableDescription } from '../ExpandableDescription/ExpandableDescription';
 import { useWishlist } from '../../context/WishlistContext';
 import { formatPrice } from '../../utils/currency';
 import './ProductCard.css';
 
-export const ProductCard = ({ product }) => {
+export const ProductCard = ({ product, showDescription = false }) => {
   const { isInWishlist, toggleWishlist } = useWishlist();
   const wishlisted = isInWishlist(product.id);
 
@@ -65,6 +66,16 @@ export const ProductCard = ({ product }) => {
             </span>
           )}
         </div>
+
+        {showDescription && product.description && (
+          <ExpandableDescription
+            text={product.description}
+            maxLines={2}
+            charThreshold={75}
+            resetKey={product.id}
+            textClassName="product-card-desc"
+          />
+        )}
       </div>
     </div>
   );

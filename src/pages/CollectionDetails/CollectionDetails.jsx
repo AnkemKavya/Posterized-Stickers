@@ -1,9 +1,15 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
+import { BackButton } from '../../components/BackButton/BackButton';
 import { ProductToolbar } from '../../components/ProductToolbar/ProductToolbar';
 import { ProductGrid } from '../../components/ProductGrid/ProductGrid';
 import { useProducts } from '../../context/ProductContext';
+import {
+  computePriceBounds,
+  extractCategoryOptions,
+  filterAndSortProducts
+} from '../../utils/productFilters';
 import '../Collections/Collections.css';
 
 export const CollectionDetails = () => {
@@ -15,6 +21,21 @@ export const CollectionDetails = () => {
   const [selectedOrientation, setSelectedOrientation] = useState('');
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sortBy, setSortBy] = useState('popular');
+  const [currentMaxPrice, setCurrentMaxPrice] = useState(null);
+
+  const resetFilters = useCallback(() => {
+    setSelectedCategory('');
+    setSelectedSize('');
+    setSelectedOrientation('');
+    setInStockOnly(false);
+    setCurrentMaxPrice(null);
+    setSortBy('popular');
+  }, []);
+
+  useEffect(() => {
+    resetFilters();
+  }, [slug, resetFilters]);
+
   const matchingProducts = useMemo(() => {
     return products.filter(p =>
       p.theme?.toLowerCase() === slug.toLowerCase() ||
@@ -23,11 +44,10 @@ export const CollectionDetails = () => {
     );
   }, [products, slug]);
 
-  const maxCollectionPrice = useMemo(() => {
-    const highest = matchingProducts.reduce((max, p) => Math.max(max, Number(p.price) || 0), 0);
-    return Math.max(1200, highest);
-  }, [matchingProducts]);
-  const [currentMaxPrice, setCurrentMaxPrice] = useState(null);
+  const { minPrice, maxPrice: maxCollectionPrice } = useMemo(
+    () => computePriceBounds(matchingProducts, 1200),
+    [matchingProducts]
+  );
   const effectiveMaxPrice = currentMaxPrice ?? maxCollectionPrice;
 
   const currentCollection = collections.find(c => c.slug === slug) || {
@@ -38,69 +58,34 @@ export const CollectionDetails = () => {
     image: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=1200&auto=format&fit=crop&q=80'
   };
 
-  const collectionCategories = [
-    'All Items',
-    'Posters',
-    'Stickers',
-    'Single Posters',
-    '2-Piece Posters',
-    '3-Piece Split Posters'
-  ];
-
-  const resetFilters = () => {
-    setSelectedCategory('');
-    setSelectedSize('');
-    setSelectedOrientation('');
-    setInStockOnly(false);
-    setCurrentMaxPrice(null);
-  };
+  const collectionCategories = useMemo(
+    () => extractCategoryOptions(matchingProducts, 'All Items', true, selectedCategory),
+    [matchingProducts, selectedCategory]
+  );
 
   const filteredProducts = useMemo(() => {
-    let result = [...matchingProducts];
-
-    if (selectedCategory && selectedCategory !== 'All Items') {
-      const cat = selectedCategory.toLowerCase();
-      result = result.filter(p =>
-        p.category?.toLowerCase() === cat ||
-        p.subCategory?.toLowerCase() === cat ||
-        p.tags?.some(t => t.toLowerCase() === cat)
-      );
-    }
-
-    if (selectedSize) {
-      result = result.filter(p => p.sizes?.some(s => s.name === selectedSize));
-    }
-
-    if (selectedOrientation) {
-      result = result.filter(p => p.orientation?.toLowerCase() === selectedOrientation.toLowerCase());
-    }
-
-    if (inStockOnly) {
-      result = result.filter(p => p.stock > 0);
-    }
-
-    if (effectiveMaxPrice) {
-      result = result.filter(p => p.price <= effectiveMaxPrice);
-    }
-
-    // Sorting
-    if (sortBy === 'newest') {
-      result.sort((a, b) => (b.isNew ? 1 : 0) - (a.isNew ? 1 : 0));
-    } else if (sortBy === 'price-low') {
-      result.sort((a, b) => a.price - b.price);
-    } else if (sortBy === 'price-high') {
-      result.sort((a, b) => b.price - a.price);
-    } else if (sortBy === 'rating') {
-      result.sort((a, b) => (b.rating || 0) - (a.rating || 0));
-    } else {
-      result.sort((a, b) => (b.isBestSeller ? 1 : 0) - (a.isBestSeller ? 1 : 0) || (b.reviewCount || 0) - (a.reviewCount || 0));
-    }
-
-    return result;
-  }, [matchingProducts, selectedCategory, selectedSize, selectedOrientation, inStockOnly, effectiveMaxPrice, sortBy]);
+    return filterAndSortProducts(matchingProducts, {
+      category: selectedCategory,
+      size: selectedSize,
+      orientation: selectedOrientation,
+      inStockOnly,
+      maxPrice: effectiveMaxPrice,
+      sortBy
+    });
+  }, [
+    matchingProducts,
+    selectedCategory,
+    selectedSize,
+    selectedOrientation,
+    inStockOnly,
+    effectiveMaxPrice,
+    sortBy
+  ]);
 
   return (
     <div className="collection-detail-page">
+      <BackButton fallbackPath="/collections" />
+
       {/* Breadcrumbs */}
       <nav className="breadcrumbs" aria-label="Breadcrumb">
         <Link to="/">Home</Link>
@@ -119,10 +104,6 @@ export const CollectionDetails = () => {
         />
         <div className="collection-hero-overlay" />
         <div className="collection-hero-content">
-          <Link to="/collections" className="back-link">
-            <ArrowLeft size={14} />
-            <span>All Collections</span>
-          </Link>
           <h1 className="collection-hero-title">{currentCollection.title} Collection</h1>
           <p className="collection-hero-desc">{currentCollection.description}</p>
         </div>
@@ -147,11 +128,11 @@ export const CollectionDetails = () => {
         selectedSize={selectedSize}
         onSelectSize={setSelectedSize}
         showSizes={true}
-        orientations={['Portrait', 'Landscape']}
+        orientations={['Portrait', 'Landscape', 'Square']}
         selectedOrientation={selectedOrientation}
         onSelectOrientation={setSelectedOrientation}
         showOrientation={true}
-        minPrice={99}
+        minPrice={minPrice}
         maxPrice={maxCollectionPrice}
         currentMaxPrice={effectiveMaxPrice}
         onPriceChange={setCurrentMaxPrice}
@@ -170,6 +151,7 @@ export const CollectionDetails = () => {
         products={filteredProducts}
         columns={4}
         emptyMessage={`No items found matching the selected filters in ${currentCollection.title}.`}
+        onResetFilters={resetFilters}
       />
     </div>
   );

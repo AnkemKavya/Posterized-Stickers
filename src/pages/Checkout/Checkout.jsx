@@ -3,22 +3,27 @@ import { Link } from 'react-router-dom';
 import {
   MessageCircle,
   ShieldCheck,
-  ArrowLeft,
   CheckCircle2,
   Copy,
   Loader2,
-  MapPin
+  MapPin,
+  AlertCircle,
+  ExternalLink,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
+import { BackButton } from '../../components/BackButton/BackButton';
 import { useCart } from '../../context/CartContext';
 import { useProfile } from '../../context/ProfileContext';
 import { whatsappService } from '../../services/whatsappService';
 import { getVisitorId } from '../../services/visitorService';
+import { isValidIndianPincode, lookupIndianPincode } from '../../services/pincodeService';
 import { formatPrice } from '../../utils/currency';
 import { STORE_CONFIG } from '../../config/storeConfig';
 import './Checkout.css';
 
 export const Checkout = () => {
-  const { cartItems, totals } = useCart();
+  const { cartItems, totals, removeOrderedItems } = useCart();
   const { customer, updateCustomer, addresses, addOrder } = useProfile();
 
   // Only use details previously saved by THIS guest/user (never defaults for new guests)
@@ -27,24 +32,31 @@ export const Checkout = () => {
   const [customerDetails, setCustomerDetails] = useState(() => ({
     name: customer?.name || defaultAddr?.fullName || '',
     phone: customer?.phone || defaultAddr?.phone || '',
-    email: customer?.email || '',
     houseFlat: customer?.houseFlat || defaultAddr?.houseFlat || '',
     streetArea: customer?.streetArea || defaultAddr?.streetArea || customer?.address || defaultAddr?.addressLine || '',
     landmark: customer?.landmark || defaultAddr?.landmark || '',
     pincode: customer?.pincode || defaultAddr?.pincode || '',
     city: customer?.city || defaultAddr?.city || '',
     state: customer?.state || defaultAddr?.state || '',
+    email: customer?.email || '',
     notes: ''
   }));
 
+  const [showOptionalExtras, setShowOptionalExtras] = useState(Boolean(customer?.email));
   const [errors, setErrors] = useState({});
   const [isCopied, setIsCopied] = useState(false);
-  const [orderSentNotice, setOrderSentNotice] = useState(false);
 
-  // Pincode autofill state
+  // Order submission & duplicate-click protection state
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [submittedOrder, setSubmittedOrder] = useState(null);
+  const isSubmittingRef = useRef(false);
+
+  // Direct India Post internet pincode lookup state
   const [isLookingUpPincode, setIsLookingUpPincode] = useState(false);
   const [pincodeStatus, setPincodeStatus] = useState(null); // { type: 'success' | 'error' | 'unavailable', message: string }
   const lookupAbortRef = useRef(null);
+  const lastFetchedPinRef = useRef('');
   const hasUserEditedRef = useRef(false);
 
   // Sync returning guest's hydrated profile once if user hasn't typed yet
@@ -56,13 +68,13 @@ export const Checkout = () => {
       ...prev,
       name: prev.name || customer?.name || defaultAddr?.fullName || '',
       phone: prev.phone || customer?.phone || defaultAddr?.phone || '',
-      email: prev.email || customer?.email || '',
       houseFlat: prev.houseFlat || customer?.houseFlat || defaultAddr?.houseFlat || '',
       streetArea: prev.streetArea || customer?.streetArea || defaultAddr?.streetArea || customer?.address || defaultAddr?.addressLine || '',
       landmark: prev.landmark || customer?.landmark || defaultAddr?.landmark || '',
       pincode: prev.pincode || customer?.pincode || defaultAddr?.pincode || '',
       city: prev.city || customer?.city || defaultAddr?.city || '',
-      state: prev.state || customer?.state || defaultAddr?.state || ''
+      state: prev.state || customer?.state || defaultAddr?.state || '',
+      email: prev.email || customer?.email || ''
     }));
   }, [customer, defaultAddr]);
 
@@ -75,33 +87,97 @@ export const Checkout = () => {
     };
   }, []);
 
+  // Show confirmed post-order screen even after cart items are cleared automatically
+  if (submittedOrder) {
+    return (
+      <div className="checkout-page-container">
+        <BackButton fallbackPath="/" />
+
+        <div className="order-success-card">
+          <div className="order-success-icon">
+            <CheckCircle2 size={34} color="#16a34a" />
+          </div>
+          <h1 className="order-success-title">Order Recorded Successfully!</h1>
+          <p className="order-success-sub">
+            Order <strong>{submittedOrder.orderId}</strong> for{' '}
+            <strong>{formatPrice(submittedOrder.total)}</strong> has been saved and your cart has been cleared.
+          </p>
+
+          <p className="order-success-note">
+            {submittedOrder.popupBlocked
+              ? 'Your browser paused automatic redirect. Tap the green button below to open your pre-filled WhatsApp order message and hit Send.'
+              : 'Please tap Send inside your WhatsApp chat to finalize delivery with our print desk.'}
+          </p>
+
+          <div className="order-success-actions">
+            <a
+              href={submittedOrder.whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-whatsapp btn-lg order-wa-cta"
+            >
+              <MessageCircle size={20} />
+              <span>Continue to WhatsApp Chat</span>
+              <ExternalLink size={16} />
+            </a>
+
+            <div className="order-success-secondary-links">
+              <Link to="/profile/orders" className="btn btn-secondary btn-sm">
+                View My Orders
+              </Link>
+              <Link to="/posters" className="btn btn-primary btn-sm">
+                Continue Shopping
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (cartItems.length === 0) {
     return (
-      <div className="empty-checkout-notice">
-        <h2>Your cart has no items.</h2>
-        <p>Please add products before checking out.</p>
-        <Link to="/posters" className="btn btn-primary">Browse Posters</Link>
+      <div className="checkout-page-container">
+        <BackButton fallbackPath="/cart" />
+        <div className="empty-checkout-notice">
+          <h2>Your cart has no items.</h2>
+          <p>Please add products before checking out.</p>
+          <Link to="/posters" className="btn btn-primary">Browse Posters</Link>
+        </div>
       </div>
     );
   }
 
   const updateField = (field, value) => {
     hasUserEditedRef.current = true;
+    setSubmitError('');
     setCustomerDetails(prev => ({ ...prev, [field]: value }));
     if (errors[field]) {
       setErrors(prev => ({ ...prev, [field]: '' }));
     }
   };
 
-  const lookupPincode = async (pin) => {
+  const handlePhoneChange = (rawVal) => {
+    const cleaned = rawVal.replace(/[^\d+\s-]/g, '').slice(0, 14);
+    updateField('phone', cleaned);
+  };
+
+  const runPincodeLookup = async (pin) => {
     if (lookupAbortRef.current) {
       lookupAbortRef.current.abort();
     }
 
-    if (!/^[1-9][0-9]{5}$/.test(pin)) {
-      const msg = 'Please enter a valid 6-digit Indian PIN code (cannot start with 0).';
+    if (!isValidIndianPincode(pin)) {
+      const msg = 'Enter a valid 6-digit Indian pincode (cannot start with 0).';
+      lastFetchedPinRef.current = '';
+      setIsLookingUpPincode(false);
       setPincodeStatus({ type: 'error', message: msg });
       setErrors(prev => ({ ...prev, pincode: msg }));
+      return;
+    }
+
+    // Avoid redundant repeated requests for the same already-verified 6-digit pincode
+    if (lastFetchedPinRef.current === pin) {
       return;
     }
 
@@ -111,29 +187,14 @@ export const Checkout = () => {
     setPincodeStatus(null);
 
     try {
-      const res = await fetch(`/api/pincode/${pin}`, {
-        signal: controller.signal
-      });
-      const data = await res.json().catch(() => ({}));
-
+      const locationData = await lookupIndianPincode(pin, { signal: controller.signal });
       if (controller.signal.aborted) return;
 
-      if (!res.ok) {
-        const msg = data.error || 'PIN code not found or unavailable.';
-        setPincodeStatus({
-          type: res.status === 404 || res.status === 400 ? 'error' : 'unavailable',
-          message: msg
-        });
-        if (res.status === 404 || res.status === 400) {
-          setErrors(prev => ({ ...prev, pincode: msg }));
-        }
-        return;
-      }
-
+      lastFetchedPinRef.current = pin;
       setCustomerDetails(prev => ({
         ...prev,
-        city: data.city || prev.city,
-        state: data.state || prev.state
+        city: locationData.city || prev.city,
+        state: locationData.state || prev.state
       }));
       setErrors(prev => ({
         ...prev,
@@ -143,14 +204,23 @@ export const Checkout = () => {
       }));
       setPincodeStatus({
         type: 'success',
-        message: `Auto-filled: ${data.city}, ${data.state} (editable)`
+        message: `Detected: ${locationData.city}, ${locationData.state} (editable)`
       });
     } catch (err) {
-      if (err.name === 'AbortError') return;
+      if (err?.name === 'AbortError') return;
+      lastFetchedPinRef.current = '';
+
+      const isInvalidOrNotFound = err?.code === 'INVALID' || err?.code === 'NOT_FOUND';
+      const msg = err?.message || 'Unable to verify pincode right now. Enter City and State manually.';
+
       setPincodeStatus({
-        type: 'unavailable',
-        message: 'Unable to fetch PIN code details right now. Please enter City and State manually.'
+        type: isInvalidOrNotFound ? 'error' : 'unavailable',
+        message: msg
       });
+
+      if (isInvalidOrNotFound) {
+        setErrors(prev => ({ ...prev, pincode: msg }));
+      }
     } finally {
       if (!controller.signal.aborted) {
         setIsLookingUpPincode(false);
@@ -160,6 +230,7 @@ export const Checkout = () => {
 
   const handlePincodeChange = (rawVal) => {
     hasUserEditedRef.current = true;
+    setSubmitError('');
     const digitsOnly = rawVal.replace(/\D/g, '').slice(0, 6);
     setCustomerDetails(prev => ({ ...prev, pincode: digitsOnly }));
 
@@ -169,35 +240,39 @@ export const Checkout = () => {
 
     if (digitsOnly.length < 6) {
       if (lookupAbortRef.current) lookupAbortRef.current.abort();
+      lastFetchedPinRef.current = '';
       setIsLookingUpPincode(false);
       setPincodeStatus(null);
       return;
     }
 
-    lookupPincode(digitsOnly);
+    runPincodeLookup(digitsOnly);
   };
 
   const validateForm = () => {
     const errs = {};
-    const cleanPhone = customerDetails.phone.replace(/[^0-9]/g, '');
+    const digitsPhone = customerDetails.phone.replace(/\D/g, '');
+    const normalizedPhone = digitsPhone.length === 12 && digitsPhone.startsWith('91')
+      ? digitsPhone.slice(2)
+      : digitsPhone;
 
     if (!customerDetails.name.trim()) {
       errs.name = 'Full name is required';
     }
-    if (!cleanPhone || cleanPhone.length < 10) {
-      errs.phone = 'Valid 10-digit mobile number is required';
+    if (!normalizedPhone || normalizedPhone.length !== 10) {
+      errs.phone = 'Enter a valid 10-digit mobile number';
     }
     if (customerDetails.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerDetails.email.trim())) {
-      errs.email = 'Please enter a valid email address';
+      errs.email = 'Enter a valid email address';
     }
     if (!customerDetails.houseFlat.trim()) {
-      errs.houseFlat = 'House / Flat number is required';
+      errs.houseFlat = 'Flat / House number is required';
     }
     if (!customerDetails.streetArea.trim()) {
-      errs.streetArea = 'Street / Area is required';
+      errs.streetArea = 'Area / Street is required';
     }
-    if (!/^[1-9][0-9]{5}$/.test(customerDetails.pincode.trim())) {
-      errs.pincode = 'Valid 6-digit Indian PIN code is required';
+    if (!isValidIndianPincode(customerDetails.pincode)) {
+      errs.pincode = 'Enter a valid 6-digit Indian pincode';
     } else if (pincodeStatus?.type === 'error') {
       errs.pincode = pincodeStatus.message;
     }
@@ -229,9 +304,18 @@ export const Checkout = () => {
     totals
   });
 
-  const handleSendWhatsAppOrder = (e) => {
+  const handleSendWhatsAppOrder = async (e) => {
     e.preventDefault();
+    if (isSubmittingRef.current) return;
     if (!validateForm()) return;
+
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
+    setSubmitError('');
+
+    const submittedItems = [...cartItems];
+    const orderedCartItemIds = submittedItems.map(item => item.cartItemId);
+    const submittedTotals = { ...totals };
 
     const customerToSave = {
       name: customerDetails.name.trim(),
@@ -246,50 +330,88 @@ export const Checkout = () => {
       state: customerDetails.state.trim()
     };
 
-    // Persist customer details for this guest session & MongoDB only after explicit submission
-    updateCustomer(customerToSave);
-
-    const orderId = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
-    addOrder({
-      orderId,
-      date: new Date().toISOString().split('T')[0],
-      status: 'Pending WhatsApp confirmation',
-      total: totals.total,
-      itemsCount: totals.itemCount,
-      items: cartItems.map(i => ({
-        title: i.title,
-        size: i.selectedSize,
-        qty: i.quantity,
-        price: i.price,
-        isCustom: i.isCustom
-      }))
+    const generatedOrderId = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
+    const baseMessage = whatsappService.generateOrderMessage({
+      orderId: generatedOrderId,
+      cartItems: submittedItems,
+      customerDetails: customerToSave,
+      totals: submittedTotals
     });
 
-    // Open WhatsApp synchronously within user submit gesture so popups are never blocked
-    whatsappService.openWhatsApp(previewMessage);
-    setOrderSentNotice(true);
-
-    // Record order in backend MongoDB database for Admin Orders workflow
     try {
-      fetch('/api/orders', {
+      // 1. Save & confirm the order record FIRST (do not clear cart if save fails)
+      const response = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        keepalive: true,
         body: JSON.stringify({
-          orderId,
+          orderId: generatedOrderId,
           customerDetails: {
             ...customerToSave,
             notes: customerDetails.notes.trim()
           },
-          items: cartItems,
-          totals,
+          items: submittedItems,
+          totals: submittedTotals,
           whatsappNumber: STORE_CONFIG.whatsappNumber,
-          whatsappMessage: previewMessage,
+          whatsappMessage: baseMessage,
           visitorId: getVisitorId()
         })
-      }).catch(() => {});
-    } catch {
-      // Do not interrupt WhatsApp customer ordering flow
+      });
+
+      const savedData = await response.json().catch(() => ({}));
+      if (!response.ok || !savedData?.orderId) {
+        throw new Error(
+          savedData?.error || 'Could not save your order right now. Please try again.'
+        );
+      }
+
+      const finalOrderId = savedData.orderId;
+      const finalMessage = finalOrderId === generatedOrderId
+        ? baseMessage
+        : whatsappService.generateOrderMessage({
+            orderId: finalOrderId,
+            cartItems: submittedItems,
+            customerDetails: customerToSave,
+            totals: submittedTotals
+          });
+      const whatsappUrl = whatsappService.getWhatsAppUrl(finalMessage);
+
+      // 2. Persist guest details & local order history after successful order save
+      updateCustomer(customerToSave);
+      addOrder({
+        orderId: finalOrderId,
+        date: savedData.orderDate || new Date().toISOString().split('T')[0],
+        status: savedData.status || 'Pending WhatsApp confirmation',
+        total: submittedTotals.total,
+        itemsCount: submittedTotals.itemCount,
+        items: submittedItems.map(i => ({
+          title: i.title,
+          size: i.selectedSize,
+          qty: i.quantity,
+          price: i.price,
+          isCustom: i.isCustom
+        }))
+      });
+
+      // 3. Open WhatsApp handoff and mark confirmation state before clearing cart items
+      const waWin = window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+      setSubmittedOrder({
+        orderId: finalOrderId,
+        total: submittedTotals.total,
+        itemCount: submittedTotals.itemCount,
+        whatsappUrl,
+        customerName: customerToSave.name,
+        popupBlocked: !waWin
+      });
+
+      // 4. Clear ONLY the successfully ordered items from the cart immediately
+      await removeOrderedItems(orderedCartItemIds);
+    } catch (err) {
+      setSubmitError(
+        err?.message || 'Order could not be placed. Please check your connection and try again.'
+      );
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
@@ -301,35 +423,21 @@ export const Checkout = () => {
 
   return (
     <div className="checkout-page-container">
+      <BackButton fallbackPath="/cart" />
+
       {/* Checkout Header */}
       <div className="checkout-header">
-        <Link to="/cart" className="back-to-cart-link">
-          <ArrowLeft size={16} />
-          <span>Return to Cart</span>
-        </Link>
-        <h1 className="checkout-title">Order on WhatsApp</h1>
+        <h1 className="checkout-title">Checkout</h1>
         <p className="checkout-sub">
-          Verify your order &amp; delivery details below. We'll generate your pre-formatted order message and open WhatsApp for instant fulfillment.
+          Enter your contact details and delivery address to send your order via WhatsApp.
         </p>
       </div>
 
-      {orderSentNotice && (
-        <div className="order-sent-banner">
-          <CheckCircle2 size={20} color="#16a34a" />
-          <div>
-            <h4>WhatsApp Link Generated!</h4>
-            <p>
-              Please press <strong>Send</strong> inside your WhatsApp chat window to deliver your order to our print team. The seller will verify stock and share payment options directly.
-            </p>
-          </div>
-        </div>
-      )}
-
       <div className="checkout-grid">
-        {/* Left Column: Order Summary Details */}
+        {/* Order Summary Column */}
         <div className="checkout-summary-column">
           <div className="checkout-panel-card">
-            <h3 className="panel-title">Order Review ({totals.itemCount} items)</h3>
+            <h3 className="panel-title">Order Summary ({totals.itemCount} items)</h3>
 
             <div className="checkout-items-list">
               {cartItems.map((item) => (
@@ -357,27 +465,27 @@ export const Checkout = () => {
                 <span>{formatPrice(totals.subtotal)}</span>
               </div>
               <div className="co-total-row">
-                <span>Estimated Delivery</span>
+                <span>Delivery</span>
                 <span>{totals.delivery === 0 ? 'FREE' : formatPrice(totals.delivery)}</span>
               </div>
               <div className="co-total-divider" />
               <div className="co-total-row co-grand-total">
-                <span>Grand Total</span>
+                <span>Total</span>
                 <span>{formatPrice(totals.total)}</span>
               </div>
             </div>
 
-            {/* Live Message Preview Accordion */}
+            {/* Live Message Preview */}
             <div className="whatsapp-preview-box">
               <div className="preview-box-header">
-                <span>Pre-filled WhatsApp Message Preview</span>
+                <span>WhatsApp Message Preview</span>
                 <button
                   type="button"
                   className="copy-btn"
                   onClick={handleCopyMessage}
                 >
                   <Copy size={12} />
-                  <span>{isCopied ? 'Copied!' : 'Copy Text'}</span>
+                  <span>{isCopied ? 'Copied!' : 'Copy'}</span>
                 </button>
               </div>
               <pre className="message-pre-text">{previewMessage}</pre>
@@ -385,174 +493,236 @@ export const Checkout = () => {
           </div>
         </div>
 
-        {/* Right Column: Customer Details Form */}
+        {/* Amazon-style Compact Address & Contact Form */}
         <div className="checkout-form-column">
           <form className="checkout-panel-card" onSubmit={handleSendWhatsAppOrder} noValidate>
-            <h3 className="panel-title">Delivery &amp; Customer Details</h3>
-
-            <div className="form-fields-grid">
-              <div className="form-field">
-                <label htmlFor="co-name" className="field-label">Full Name *</label>
-                <input
-                  id="co-name"
-                  type="text"
-                  placeholder="Enter your full name"
-                  value={customerDetails.name}
-                  onChange={(e) => updateField('name', e.target.value)}
-                  className={`field-input ${errors.name ? 'error' : ''}`}
-                />
-                {errors.name && <span className="field-error-text">{errors.name}</span>}
+            {submitError && (
+              <div className="checkout-error-banner" role="alert">
+                <AlertCircle size={18} />
+                <div>
+                  <strong>Order not sent</strong>
+                  <p>{submitError}</p>
+                </div>
               </div>
+            )}
 
-              <div className="form-field">
-                <label htmlFor="co-phone" className="field-label">Mobile Number *</label>
-                <input
-                  id="co-phone"
-                  type="tel"
-                  placeholder="10-digit WhatsApp number"
-                  value={customerDetails.phone}
-                  onChange={(e) => updateField('phone', e.target.value)}
-                  className={`field-input ${errors.phone ? 'error' : ''}`}
-                />
-                {errors.phone && <span className="field-error-text">{errors.phone}</span>}
-              </div>
+            {/* Section 1: Contact Details */}
+            <div className="checkout-form-section">
+              <h3 className="form-section-heading">Contact Details</h3>
 
-              <div className="form-field full-width">
-                <label htmlFor="co-email" className="field-label">Email (Optional)</label>
-                <input
-                  id="co-email"
-                  type="email"
-                  placeholder="Enter email address (optional)"
-                  value={customerDetails.email}
-                  onChange={(e) => updateField('email', e.target.value)}
-                  className={`field-input ${errors.email ? 'error' : ''}`}
-                />
-                {errors.email && <span className="field-error-text">{errors.email}</span>}
-              </div>
-
-              <div className="form-field">
-                <label htmlFor="co-house" className="field-label">House / Flat Number *</label>
-                <input
-                  id="co-house"
-                  type="text"
-                  placeholder="e.g. Flat 402, Sai Residency"
-                  value={customerDetails.houseFlat}
-                  onChange={(e) => updateField('houseFlat', e.target.value)}
-                  className={`field-input ${errors.houseFlat ? 'error' : ''}`}
-                />
-                {errors.houseFlat && <span className="field-error-text">{errors.houseFlat}</span>}
-              </div>
-
-              <div className="form-field">
-                <label htmlFor="co-street" className="field-label">Street / Area *</label>
-                <input
-                  id="co-street"
-                  type="text"
-                  placeholder="e.g. 100 Feet Road, Indiranagar"
-                  value={customerDetails.streetArea}
-                  onChange={(e) => updateField('streetArea', e.target.value)}
-                  className={`field-input ${errors.streetArea ? 'error' : ''}`}
-                />
-                {errors.streetArea && <span className="field-error-text">{errors.streetArea}</span>}
-              </div>
-
-              <div className="form-field full-width">
-                <label htmlFor="co-landmark" className="field-label">Landmark (Optional)</label>
-                <input
-                  id="co-landmark"
-                  type="text"
-                  placeholder="Near metro station, park, or school (optional)"
-                  value={customerDetails.landmark}
-                  onChange={(e) => updateField('landmark', e.target.value)}
-                  className="field-input"
-                />
-              </div>
-
-              {/* PIN Code MUST be placed BEFORE City and State for auto-fill */}
-              <div className="form-field full-width">
-                <label htmlFor="co-pincode" className="field-label">PIN Code *</label>
-                <div className="pincode-input-row">
+              <div className="form-fields-grid">
+                <div className="form-field">
+                  <label htmlFor="co-name" className="field-label">Full Name *</label>
                   <input
-                    id="co-pincode"
+                    id="co-name"
                     type="text"
-                    inputMode="numeric"
-                    placeholder="Enter 6-digit Indian PIN code (e.g. 560038)"
-                    maxLength={6}
-                    value={customerDetails.pincode}
-                    onChange={(e) => handlePincodeChange(e.target.value)}
-                    className={`field-input ${errors.pincode ? 'error' : ''}`}
+                    autoComplete="name"
+                    placeholder="Your full name"
+                    value={customerDetails.name}
+                    onChange={(e) => updateField('name', e.target.value)}
+                    className={`field-input ${errors.name ? 'error' : ''}`}
+                    required
                   />
-                  {isLookingUpPincode && (
-                    <span className="pincode-loading-pill">
-                      <Loader2 size={13} className="pincode-spin" />
-                      <span>Fetching location...</span>
+                  {errors.name && <span className="field-error-text">{errors.name}</span>}
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="co-phone" className="field-label">Mobile Number *</label>
+                  <input
+                    id="co-phone"
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel-national"
+                    placeholder="10-digit WhatsApp number"
+                    value={customerDetails.phone}
+                    onChange={(e) => handlePhoneChange(e.target.value)}
+                    className={`field-input ${errors.phone ? 'error' : ''}`}
+                    required
+                  />
+                  {errors.phone && <span className="field-error-text">{errors.phone}</span>}
+                </div>
+              </div>
+            </div>
+
+            {/* Section 2: Delivery Address */}
+            <div className="checkout-form-section">
+              <h3 className="form-section-heading">Delivery Address</h3>
+
+              <div className="form-fields-grid">
+                <div className="form-field full-width">
+                  <label htmlFor="co-house" className="field-label">Flat / House Number *</label>
+                  <input
+                    id="co-house"
+                    type="text"
+                    autoComplete="address-line1"
+                    placeholder="Flat, House no., Building, Apartment"
+                    value={customerDetails.houseFlat}
+                    onChange={(e) => updateField('houseFlat', e.target.value)}
+                    className={`field-input ${errors.houseFlat ? 'error' : ''}`}
+                    required
+                  />
+                  {errors.houseFlat && <span className="field-error-text">{errors.houseFlat}</span>}
+                </div>
+
+                <div className="form-field full-width">
+                  <label htmlFor="co-street" className="field-label">Area / Street *</label>
+                  <input
+                    id="co-street"
+                    type="text"
+                    autoComplete="address-line2"
+                    placeholder="Area, Colony, Street, Sector"
+                    value={customerDetails.streetArea}
+                    onChange={(e) => updateField('streetArea', e.target.value)}
+                    className={`field-input ${errors.streetArea ? 'error' : ''}`}
+                    required
+                  />
+                  {errors.streetArea && <span className="field-error-text">{errors.streetArea}</span>}
+                </div>
+
+                <div className="form-field full-width">
+                  <label htmlFor="co-landmark" className="field-label">Landmark (Optional)</label>
+                  <input
+                    id="co-landmark"
+                    type="text"
+                    placeholder="Near metro, park, or temple"
+                    value={customerDetails.landmark}
+                    onChange={(e) => updateField('landmark', e.target.value)}
+                    className="field-input"
+                  />
+                </div>
+
+                <div className="form-field full-width">
+                  <label htmlFor="co-pincode" className="field-label">Pincode *</label>
+                  <div className="pincode-input-row">
+                    <input
+                      id="co-pincode"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="postal-code"
+                      placeholder="6-digit Indian pincode (e.g. 560038)"
+                      maxLength={6}
+                      value={customerDetails.pincode}
+                      onChange={(e) => handlePincodeChange(e.target.value)}
+                      className={`field-input ${errors.pincode ? 'error' : ''}`}
+                      required
+                    />
+                    {isLookingUpPincode && (
+                      <span className="pincode-loading-pill">
+                        <Loader2 size={13} className="pincode-spin" />
+                        <span>Looking up...</span>
+                      </span>
+                    )}
+                  </div>
+                  {errors.pincode && <span className="field-error-text">{errors.pincode}</span>}
+                  {!errors.pincode && pincodeStatus?.type === 'success' && (
+                    <span className="pincode-status-success">
+                      <MapPin size={12} />
+                      <span>{pincodeStatus.message}</span>
                     </span>
                   )}
+                  {!errors.pincode && pincodeStatus?.type === 'unavailable' && (
+                    <span className="pincode-status-warn">{pincodeStatus.message}</span>
+                  )}
                 </div>
-                {errors.pincode && <span className="field-error-text">{errors.pincode}</span>}
-                {!errors.pincode && pincodeStatus?.type === 'success' && (
-                  <span className="pincode-status-success">
-                    <MapPin size={12} />
-                    <span>{pincodeStatus.message}</span>
-                  </span>
-                )}
-                {!errors.pincode && pincodeStatus?.type === 'unavailable' && (
-                  <span className="pincode-status-warn">{pincodeStatus.message}</span>
-                )}
-              </div>
 
-              <div className="form-field">
-                <label htmlFor="co-city" className="field-label">City *</label>
-                <input
-                  id="co-city"
-                  type="text"
-                  placeholder="Auto-filled from PIN code"
-                  value={customerDetails.city}
-                  onChange={(e) => updateField('city', e.target.value)}
-                  className={`field-input ${errors.city ? 'error' : ''}`}
-                />
-                {errors.city && <span className="field-error-text">{errors.city}</span>}
-              </div>
+                <div className="form-field">
+                  <label htmlFor="co-city" className="field-label">City *</label>
+                  <input
+                    id="co-city"
+                    type="text"
+                    autoComplete="address-level2"
+                    placeholder="Auto-filled from pincode"
+                    value={customerDetails.city}
+                    onChange={(e) => updateField('city', e.target.value)}
+                    className={`field-input ${errors.city ? 'error' : ''}`}
+                    required
+                  />
+                  {errors.city && <span className="field-error-text">{errors.city}</span>}
+                </div>
 
-              <div className="form-field">
-                <label htmlFor="co-state" className="field-label">State *</label>
-                <input
-                  id="co-state"
-                  type="text"
-                  placeholder="Auto-filled from PIN code"
-                  value={customerDetails.state}
-                  onChange={(e) => updateField('state', e.target.value)}
-                  className={`field-input ${errors.state ? 'error' : ''}`}
-                />
-                {errors.state && <span className="field-error-text">{errors.state}</span>}
+                <div className="form-field">
+                  <label htmlFor="co-state" className="field-label">State *</label>
+                  <input
+                    id="co-state"
+                    type="text"
+                    autoComplete="address-level1"
+                    placeholder="Auto-filled from pincode"
+                    value={customerDetails.state}
+                    onChange={(e) => updateField('state', e.target.value)}
+                    className={`field-input ${errors.state ? 'error' : ''}`}
+                    required
+                  />
+                  {errors.state && <span className="field-error-text">{errors.state}</span>}
+                </div>
               </div>
+            </div>
 
-              <div className="form-field full-width">
-                <label htmlFor="co-notes" className="field-label">Order Notes (Optional)</label>
-                <input
-                  id="co-notes"
-                  type="text"
-                  placeholder="Special instructions or gift note..."
-                  value={customerDetails.notes}
-                  onChange={(e) => updateField('notes', e.target.value)}
-                  className="field-input"
-                />
-              </div>
+            {/* Optional Email / Delivery Note Toggle (keeps default form compact & uncluttered) */}
+            <div className="optional-extras-wrap">
+              <button
+                type="button"
+                className="optional-extras-toggle"
+                onClick={() => setShowOptionalExtras(prev => !prev)}
+                aria-expanded={showOptionalExtras}
+              >
+                <span>Add Email or Order Note (Optional)</span>
+                {showOptionalExtras ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              </button>
+
+              {showOptionalExtras && (
+                <div className="form-fields-grid optional-extras-fields">
+                  <div className="form-field">
+                    <label htmlFor="co-email" className="field-label">Email (Optional)</label>
+                    <input
+                      id="co-email"
+                      type="email"
+                      autoComplete="email"
+                      placeholder="you@example.com"
+                      value={customerDetails.email}
+                      onChange={(e) => updateField('email', e.target.value)}
+                      className={`field-input ${errors.email ? 'error' : ''}`}
+                    />
+                    {errors.email && <span className="field-error-text">{errors.email}</span>}
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="co-notes" className="field-label">Order Note (Optional)</label>
+                    <input
+                      id="co-notes"
+                      type="text"
+                      placeholder="Gift note or delivery instruction"
+                      value={customerDetails.notes}
+                      onChange={(e) => updateField('notes', e.target.value)}
+                      className="field-input"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Submit Button */}
             <button
               type="submit"
+              disabled={isSubmitting}
               className="btn btn-whatsapp btn-lg checkout-submit-btn"
             >
-              <MessageCircle size={20} />
-              <span>Send Order via WhatsApp &bull; {formatPrice(totals.total)}</span>
+              {isSubmitting ? (
+                <>
+                  <Loader2 size={18} className="pincode-spin" />
+                  <span>Saving Order...</span>
+                </>
+              ) : (
+                <>
+                  <MessageCircle size={20} />
+                  <span>Send Order on WhatsApp &bull; {formatPrice(totals.total)}</span>
+                </>
+              )}
             </button>
 
             <div className="checkout-disclaimer">
               <ShieldCheck size={16} />
               <p>
-                <strong>No payment is taken on this website.</strong> Your order message will open directly in WhatsApp to chat with our verified print desk. You confirm payment &amp; final delivery arrangements with the seller.
+                <strong>No account needed &amp; no payment charged here.</strong> Your order details are saved and sent directly to WhatsApp so our print team can confirm fulfillment.
               </p>
             </div>
           </form>

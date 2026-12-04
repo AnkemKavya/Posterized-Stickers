@@ -7,21 +7,24 @@
   flex-direction: column;
   gap: 24px;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 /* Responsive Grid: 4 cols on desktop, 3 on tablet, 2 on mobile */
 .wishlist-grid,
 .profile-products-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   width: 100%;
+  min-width: 0;
 }
 
 @media (max-width: 1024px) {
   .wishlist-grid,
   .profile-products-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
   }
 }
@@ -29,7 +32,7 @@
 @media (max-width: 768px) {
   .wishlist-grid,
   .profile-products-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
 }
@@ -37,7 +40,7 @@
 @media (max-width: 480px) {
   .wishlist-grid,
   .profile-products-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 }

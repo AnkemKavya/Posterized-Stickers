@@ -8,11 +8,14 @@ export const whatsappService = {
   /**
    * Generates formatted text message for placing an order with full cart and customer details
    */
-  generateOrderMessage({ cartItems, customerDetails = {}, totals }) {
+  generateOrderMessage({ orderId = '', cartItems, customerDetails = {}, totals }) {
     const lines = [];
 
     lines.push('Hi! I would like to place an order from POSTERIZED STICKERS.\n');
     lines.push('📦 ORDER DETAILS:');
+    if (orderId) {
+      lines.push(`Order ID: ${orderId}`);
+    }
     lines.push('--------------------------------');
 
     cartItems.forEach((item, index) => {

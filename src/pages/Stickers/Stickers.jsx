@@ -1,133 +1,91 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { BackButton } from '../../components/BackButton/BackButton';
 import { ProductToolbar } from '../../components/ProductToolbar/ProductToolbar';
 import { ProductGrid } from '../../components/ProductGrid/ProductGrid';
 import { useProducts } from '../../context/ProductContext';
+import {
+  computePriceBounds,
+  extractCategoryOptions,
+  extractThemeOptions,
+  filterAndSortProducts
+} from '../../utils/productFilters';
 import './Stickers.css';
 
 export const Stickers = () => {
   const { products } = useProducts();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // All sticker products
   const stickerProducts = useMemo(() => {
     return products.filter(p => p.category === 'stickers');
   }, [products]);
 
-  const initialSurface = searchParams.get('surface') || searchParams.get('subCategory') || '';
-  const initialTheme = searchParams.get('theme') || '';
-  const initialSpace = searchParams.get('space') || '';
-  const initialSort = searchParams.get('sort') || 'popular';
+  const urlSurface = searchParams.get('surface') || searchParams.get('subCategory') || searchParams.get('category') || '';
+  const urlTheme = searchParams.get('theme') || '';
+  const urlSpace = searchParams.get('space') || '';
+  const urlSort = searchParams.get('sort') || 'popular';
 
-  const [selectedCategory, setSelectedCategory] = useState(initialSurface);
-  const [selectedTheme, setSelectedTheme] = useState(initialTheme);
+  const [selectedCategory, setSelectedCategory] = useState(urlSurface);
+  const [selectedTheme, setSelectedTheme] = useState(urlTheme);
+  const [selectedSpace, setSelectedSpace] = useState(urlSpace);
   const [inStockOnly, setInStockOnly] = useState(false);
-  const [sortBy, setSortBy] = useState(initialSort);
-
-  const maxStickerPrice = useMemo(() => {
-    const highest = stickerProducts.reduce((max, p) => Math.max(max, Number(p.price) || 0), 0);
-    return Math.max(500, highest);
-  }, [stickerProducts]);
+  const [sortBy, setSortBy] = useState(urlSort);
   const [currentMaxPrice, setCurrentMaxPrice] = useState(null);
+
+  useEffect(() => {
+    setSelectedCategory(urlSurface);
+    setSelectedTheme(urlTheme);
+    setSelectedSpace(urlSpace);
+    setSortBy(urlSort);
+  }, [urlSurface, urlTheme, urlSpace, urlSort]);
+
+  const { minPrice, maxPrice: maxStickerPrice } = useMemo(
+    () => computePriceBounds(stickerProducts, 500),
+    [stickerProducts]
+  );
   const effectiveMaxPrice = currentMaxPrice ?? maxStickerPrice;
 
-  const stickerCategories = [
-    'All Stickers',
-    'Laptop',
-    'Phone',
-    'Bottle',
-    'Car',
-    'Bike',
-    'Helmet',
-    'Notebook'
-  ];
+  const stickerCategories = useMemo(
+    () => extractCategoryOptions(stickerProducts, 'All Stickers', false, selectedCategory),
+    [stickerProducts, selectedCategory]
+  );
 
-  const stickerThemes = [
-    'Anime',
-    'Gaming',
-    'Cars',
-    'Movies',
-    'Music',
-    'Sports',
-    'Funny',
-    'Memes',
-    'Cute',
-    'Aesthetic',
-    'Motivation',
-    'Quotes',
-    'Minimal'
-  ];
+  const stickerThemes = useMemo(
+    () => extractThemeOptions(stickerProducts, selectedTheme),
+    [stickerProducts, selectedTheme]
+  );
 
   const resetFilters = () => {
     setSelectedCategory('');
     setSelectedTheme('');
+    setSelectedSpace('');
     setInStockOnly(false);
     setCurrentMaxPrice(null);
+    setSortBy('popular');
     setSearchParams({});
   };
 
+  const handleClearSpace = () => {
+    setSelectedSpace('');
+    const next = new URLSearchParams(searchParams);
+    next.delete('space');
+    setSearchParams(next);
+  };
+
   const filteredProducts = useMemo(() => {
-    let result = [...stickerProducts];
-
-    if (selectedCategory && selectedCategory !== 'All Stickers') {
-      const cat = selectedCategory.toLowerCase();
-      result = result.filter(p =>
-        p.subCategory?.toLowerCase() === cat ||
-        p.tags?.some(t => t.toLowerCase() === cat)
-      );
-    }
-
-    if (selectedTheme && selectedTheme !== 'All Themes' && selectedTheme !== 'all') {
-      const t = selectedTheme.toLowerCase();
-      result = result.filter(p => {
-        const pTheme = (p.theme || '').toLowerCase();
-        const pTags = p.tags ? p.tags.map(tag => tag.toLowerCase()) : [];
-        if (t === 'movies') {
-          return pTheme === 'movies' || pTheme === 'superheroes' || pTags.includes('movies') || pTags.includes('superheroes');
-        }
-        if (t === 'sports') {
-          return pTheme === 'sports' || pTheme === 'cricket' || pTags.includes('sports') || pTags.includes('cricket');
-        }
-        if (t === 'memes') {
-          return pTheme === 'memes' || pTheme === 'funny' || pTags.includes('memes') || pTags.includes('funny');
-        }
-        if (t === 'funny') {
-          return pTheme === 'funny' || pTheme === 'memes' || pTags.includes('funny') || pTags.includes('memes');
-        }
-        return pTheme === t || pTags.includes(t);
-      });
-    }
-
-    if (initialSpace) {
-      result = result.filter(p => p.space?.toLowerCase() === initialSpace.toLowerCase());
-    }
-
-    if (inStockOnly) {
-      result = result.filter(p => p.stock > 0);
-    }
-
-    if (effectiveMaxPrice) {
-      result = result.filter(p => p.price <= effectiveMaxPrice);
-    }
-
-    if (sortBy === 'newest') {
-      result.sort((a, b) => (b.isNew ? 1 : 0) - (a.isNew ? 1 : 0));
-    } else if (sortBy === 'price-low') {
-      result.sort((a, b) => a.price - b.price);
-    } else if (sortBy === 'price-high') {
-      result.sort((a, b) => b.price - a.price);
-    } else if (sortBy === 'rating') {
-      result.sort((a, b) => (b.rating || 0) - (a.rating || 0));
-    } else {
-      result.sort((a, b) => (b.isBestSeller ? 1 : 0) - (a.isBestSeller ? 1 : 0) || (b.reviewCount || 0) - (a.reviewCount || 0));
-    }
-
-    return result;
+    return filterAndSortProducts(stickerProducts, {
+      category: selectedCategory,
+      theme: selectedTheme,
+      space: selectedSpace,
+      inStockOnly,
+      maxPrice: effectiveMaxPrice,
+      sortBy
+    });
   }, [
     stickerProducts,
     selectedCategory,
     selectedTheme,
-    initialSpace,
+    selectedSpace,
     inStockOnly,
     effectiveMaxPrice,
     sortBy
@@ -135,6 +93,8 @@ export const Stickers = () => {
 
   return (
     <div className="catalog-page">
+      <BackButton fallbackPath="/" />
+
       {/* 1. Page Header */}
       <div className="catalog-header-text">
         <h1 className="catalog-title">Stickers</h1>
@@ -157,9 +117,11 @@ export const Stickers = () => {
         themes={stickerThemes}
         selectedTheme={selectedTheme}
         onSelectTheme={setSelectedTheme}
+        selectedSpace={selectedSpace}
+        onClearSpace={handleClearSpace}
         showSizes={false}
         showOrientation={false}
-        minPrice={49}
+        minPrice={minPrice}
         maxPrice={maxStickerPrice}
         currentMaxPrice={effectiveMaxPrice}
         onPriceChange={setCurrentMaxPrice}
@@ -178,7 +140,8 @@ export const Stickers = () => {
         <ProductGrid
           products={filteredProducts}
           columns={4}
-          emptyMessage="No stickers match the selected surface or theme."
+          emptyMessage="No stickers match the selected filters."
+          onResetFilters={resetFilters}
         />
       </div>
     </div>

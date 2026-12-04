@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Trash2, ShoppingBag, ArrowRight } from 'lucide-react';
+import { BackButton } from '../../components/BackButton/BackButton';
 import { QuantitySelector } from '../../components/QuantitySelector/QuantitySelector';
 import { OrderSummary } from '../../components/OrderSummary/OrderSummary';
 import { useCart } from '../../context/CartContext';
@@ -13,18 +14,21 @@ export const Cart = () => {
 
   if (cartItems.length === 0) {
     return (
-      <div className="empty-cart-view">
-        <div className="empty-cart-icon-circle">
-          <ShoppingBag size={48} strokeWidth={1.5} />
+      <div className="cart-page-container">
+        <BackButton fallbackPath="/" />
+        <div className="empty-cart-view">
+          <div className="empty-cart-icon-circle">
+            <ShoppingBag size={48} strokeWidth={1.5} />
+          </div>
+          <h1 className="empty-cart-title">Your cart is empty.</h1>
+          <p className="empty-cart-subtitle">
+            Looks like you haven't added any posters, stickers, or custom designs to your bag yet.
+          </p>
+          <Link to="/" className="btn btn-primary btn-lg empty-shop-btn">
+            <span>Continue Shopping</span>
+            <ArrowRight size={16} />
+          </Link>
         </div>
-        <h1 className="empty-cart-title">Your cart is empty.</h1>
-        <p className="empty-cart-subtitle">
-          Looks like you haven't added any posters, stickers, or custom designs to your bag yet.
-        </p>
-        <Link to="/" className="btn btn-primary btn-lg empty-shop-btn">
-          <span>Continue Shopping</span>
-          <ArrowRight size={16} />
-        </Link>
       </div>
     );
   }
@@ -35,6 +39,7 @@ export const Cart = () => {
 
   return (
     <div className="cart-page-container">
+      <BackButton fallbackPath="/" />
       <div className="cart-header">
         <h1 className="cart-page-title">Your Cart</h1>
         <span className="cart-item-count-label">

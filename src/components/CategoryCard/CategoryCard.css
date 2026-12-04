@@ -9,6 +9,9 @@
   border: 1px solid rgba(0, 0, 0, 0.04);
   transition: transform var(--transition-fast), box-shadow var(--transition-fast);
   height: 155px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   position: relative;
   overflow: hidden;
 }
@@ -47,8 +50,32 @@
   font-size: 13px;
   font-weight: 600;
   margin-top: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.cat-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cat-icon {
   stroke-width: 2.2;
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  .category-card {
+    height: 136px;
+    padding: 12px 10px;
+  }
+
+  .cat-image {
+    max-height: 70px;
+  }
+
+  .cat-footer {
+    font-size: 12.5px;
+  }
 }

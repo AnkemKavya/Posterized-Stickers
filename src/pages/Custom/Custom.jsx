@@ -21,6 +21,8 @@ import {
 import { useCart } from '../../context/CartContext';
 import { useProfile } from '../../context/ProfileContext';
 import { useProducts } from '../../context/ProductContext';
+import { BackButton } from '../../components/BackButton/BackButton';
+import { ExpandableDescription } from '../../components/ExpandableDescription/ExpandableDescription';
 import { uploadCustomerImageToMongo } from '../../services/imageUploadService';
 import { formatPrice } from '../../utils/currency';
 import './Custom.css';
@@ -270,6 +272,8 @@ export const Custom = () => {
 
   return (
     <div className="custom-studio-page">
+      <BackButton fallbackPath="/" />
+
       {/* Studio Header */}
       <div className="studio-header">
         <span className="studio-pill">
@@ -318,7 +322,13 @@ export const Custom = () => {
                   <Icon size={15} className="type-icon" />
                   <h3 className="type-name">{type.name}</h3>
                 </div>
-                <p className="type-desc">{type.description}</p>
+                <ExpandableDescription
+                  text={type.description}
+                  maxLines={2}
+                  charThreshold={65}
+                  resetKey={type.id}
+                  textClassName="type-desc"
+                />
                 <div className="type-price-row">
                   <span className="type-from">Starting at</span>
                   <span className="type-price">{formatPrice(type.price)}</span>

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { storageService, StorageKeys } from '../services/storageService';
 import { getVisitorId } from '../services/visitorService';
 import { calculateCartTotals } from '../utils/cartCalculations';
@@ -8,7 +8,7 @@ const CartContext = createContext(null);
 
 function syncCartToMongo(nextItems) {
   const visitorId = getVisitorId();
-  fetch('/api/cart', {
+  return fetch('/api/cart', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
@@ -28,6 +28,12 @@ export const CartProvider = ({ children }) => {
 
   const [toastMessage, setToastMessage] = useState(null);
   const hasHydratedCartRef = useRef(false);
+  const cartItemsRef = useRef(cartItems);
+
+  useEffect(() => {
+    cartItemsRef.current = cartItems;
+    storageService.set(StorageKeys.CART, cartItems);
+  }, [cartItems]);
 
   // Hydrate existing guest's saved cart from MongoDB (never auto-write empty cart on visit)
   useEffect(() => {
@@ -42,6 +48,7 @@ export const CartProvider = ({ children }) => {
       .then(res => (res.ok ? res.json() : null))
       .then(data => {
         if (data?.found && Array.isArray(data.items)) {
+          cartItemsRef.current = data.items;
           setCartItems(data.items);
         }
       })
@@ -68,26 +75,24 @@ export const CartProvider = ({ children }) => {
         }
         return item;
       });
+      if (changed) {
+        cartItemsRef.current = next;
+      }
       return changed ? next : prev;
     });
   }, [products, isCatalogLoaded]);
 
-  // Sync to guest-scoped LocalStorage on change
-  useEffect(() => {
-    storageService.set(StorageKeys.CART, cartItems);
-  }, [cartItems]);
-
-  const showToast = (message) => {
+  const showToast = useCallback((message) => {
     setToastMessage(message);
     setTimeout(() => {
       setToastMessage(null);
     }, 2800);
-  };
+  }, []);
 
   /**
    * Add product to cart. Generates a unique cartItemId incorporating size & custom specs
    */
-  const addToCart = (product, quantity = 1, options = {}) => {
+  const addToCart = useCallback((product, quantity = 1, options = {}) => {
     const selectedSize = options.selectedSize || (product.sizes && product.sizes[0]?.name) || 'Standard';
     const unitPrice = options.customPrice || (
       product.sizes?.find(s => s.name === selectedSize)?.price || product.price
@@ -106,6 +111,7 @@ export const CartProvider = ({ children }) => {
             ...next[existingIndex],
             quantity: next[existingIndex].quantity + quantity
           };
+          cartItemsRef.current = next;
           syncCartToMongo(next);
           return next;
         }
@@ -130,40 +136,59 @@ export const CartProvider = ({ children }) => {
       };
 
       next = [newItem, ...prev];
+      cartItemsRef.current = next;
       syncCartToMongo(next);
       return next;
     });
 
     showToast(`Added "${product.title}" to your cart`);
-  };
+  }, [showToast]);
 
-  const updateQuantity = (cartItemId, newQuantity) => {
+  const updateQuantity = useCallback((cartItemId, newQuantity) => {
     if (newQuantity < 1) return;
     setCartItems(prev => {
       const next = prev.map(item =>
         item.cartItemId === cartItemId ? { ...item, quantity: newQuantity } : item
       );
+      cartItemsRef.current = next;
       syncCartToMongo(next);
       return next;
     });
-  };
+  }, []);
 
-  const removeFromCart = (cartItemId) => {
+  const removeFromCart = useCallback((cartItemId) => {
     setCartItems(prev => {
       const removed = prev.find(i => i.cartItemId === cartItemId);
       if (removed) {
         showToast(`Removed "${removed.title}" from cart`);
       }
       const next = prev.filter(item => item.cartItemId !== cartItemId);
+      cartItemsRef.current = next;
       syncCartToMongo(next);
       return next;
     });
-  };
+  }, [showToast]);
 
-  const clearCart = () => {
+  /**
+   * Clears only the items included in a successfully submitted order
+   * and returns the MongoDB persistence promise.
+   */
+  const removeOrderedItems = useCallback(async (orderedCartItemIds = []) => {
+    if (!Array.isArray(orderedCartItemIds) || orderedCartItemIds.length === 0) return;
+    const idSet = new Set(orderedCartItemIds);
+    const next = cartItemsRef.current.filter(item => !idSet.has(item.cartItemId));
+    cartItemsRef.current = next;
+    setCartItems(next);
+    storageService.set(StorageKeys.CART, next);
+    await syncCartToMongo(next);
+  }, []);
+
+  const clearCart = useCallback(async () => {
+    cartItemsRef.current = [];
     setCartItems([]);
-    syncCartToMongo([]);
-  };
+    storageService.set(StorageKeys.CART, []);
+    await syncCartToMongo([]);
+  }, []);
 
   const totals = calculateCartTotals(cartItems, deliverySettings);
 
@@ -175,6 +200,7 @@ export const CartProvider = ({ children }) => {
         addToCart,
         updateQuantity,
         removeFromCart,
+        removeOrderedItems,
         clearCart,
         totals,
         toastMessage,

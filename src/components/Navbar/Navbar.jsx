@@ -1,18 +1,20 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Search, Heart, ShoppingBag, Menu, X, ArrowRight, User } from 'lucide-react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Search, Heart, ShoppingBag, Menu, ArrowRight, User, Mic, MicOff } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { useProducts } from '../../context/ProductContext';
 import { useProfile } from '../../context/ProfileContext';
+import { useVoiceSearch } from '../../hooks/useVoiceSearch';
 import { formatPrice } from '../../utils/currency';
 import './Navbar.css';
 
 export const Navbar = ({ onToggleSidebar }) => {
   const navigate = useNavigate();
-  const { cartItems, totals } = useCart();
+  const location = useLocation();
+  const { cartItems } = useCart();
   const { wishlistCount } = useWishlist();
-  const { customer, profile } = useProfile();
+  const { customer } = useProfile();
   const { products, collections } = useProducts();
 
   const uniqueCartCount = cartItems.length;
@@ -24,60 +26,158 @@ export const Navbar = ({ onToggleSidebar }) => {
   const searchContainerRef = useRef(null);
   const mobileSearchRef = useRef(null);
   const mobileInputRef = useRef(null);
+  const desktopInputRef = useRef(null);
+  const hasCompletedSearchRef = useRef(false);
 
-  // Close search suggestions on click outside
+  const filterProductsByQuery = useCallback((rawText) => {
+    const q = String(rawText || '').trim().toLowerCase();
+    if (!q) return [];
+    return products.filter(p =>
+      p.title?.toLowerCase().includes(q) ||
+      p.theme?.toLowerCase().includes(q) ||
+      p.category?.toLowerCase().includes(q) ||
+      p.subCategory?.toLowerCase().includes(q) ||
+      p.tags?.some(t => t.toLowerCase().includes(q)) ||
+      p.description?.toLowerCase().includes(q)
+    );
+  }, [products]);
+
+  const filterCollectionsByQuery = useCallback((rawText) => {
+    const q = String(rawText || '').trim().toLowerCase();
+    if (!q) return [];
+    return collections.filter(c =>
+      c.title?.toLowerCase().includes(q) ||
+      c.description?.toLowerCase().includes(q)
+    );
+  }, [collections]);
+
+  const {
+    isListening,
+    voiceError,
+    clearVoiceError,
+    stopListening,
+    toggleListening
+  } = useVoiceSearch({
+    onTranscript: (spokenText) => {
+      hasCompletedSearchRef.current = false;
+      // Voice search replaces any previous query completely
+      setSearchQuery(spokenText);
+      setIsDropdownOpen(true);
+    }
+  });
+
+  // Reset Navbar search session cleanly when navigating to a new route
   useEffect(() => {
-    const handleClickOutside = (e) => {
+    stopListening();
+    clearVoiceError();
+    setIsDropdownOpen(false);
+    setIsMobileSearchOpen(false);
+    setSearchQuery('');
+    hasCompletedSearchRef.current = false;
+  }, [location.pathname, location.search, stopListening, clearVoiceError]);
+
+  // Close search dropdown / mobile search overlay when clicking or tapping outside
+  useEffect(() => {
+    const handlePointerOutside = (e) => {
       if (searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
         setIsDropdownOpen(false);
       }
       if (
+        isMobileSearchOpen &&
         mobileSearchRef.current &&
         !mobileSearchRef.current.contains(e.target) &&
         !e.target.closest('.mobile-search-toggle-btn')
       ) {
+        stopListening();
+        clearVoiceError();
         setIsMobileSearchOpen(false);
+        setSearchQuery('');
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
-  // Auto focus mobile search input when opened
+    const handleEscape = (e) => {
+      if (e.key === 'Escape') {
+        stopListening();
+        clearVoiceError();
+        setIsDropdownOpen(false);
+        if (isMobileSearchOpen) {
+          setIsMobileSearchOpen(false);
+          setSearchQuery('');
+        }
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerOutside);
+    document.addEventListener('touchstart', handlePointerOutside, { passive: true });
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerOutside);
+      document.removeEventListener('touchstart', handlePointerOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isMobileSearchOpen, stopListening, clearVoiceError]);
+
+  // Auto focus mobile search input when opened for a fresh search
   useEffect(() => {
     if (isMobileSearchOpen && mobileInputRef.current) {
       mobileInputRef.current.focus();
     }
   }, [isMobileSearchOpen]);
 
-  const trimmedQuery = searchQuery.trim().toLowerCase();
+  const trimmedQuery = searchQuery.trim();
+  const matchingProducts = filterProductsByQuery(trimmedQuery).slice(0, 6);
+  const matchingCollections = filterCollectionsByQuery(trimmedQuery).slice(0, 3);
+  const hasAnyMatches = matchingProducts.length > 0 || matchingCollections.length > 0;
 
-  // Search filter
-  const matchingProducts = trimmedQuery.length > 0
-    ? products.filter(p =>
-        p.title.toLowerCase().includes(trimmedQuery) ||
-        p.theme.toLowerCase().includes(trimmedQuery) ||
-        p.category.toLowerCase().includes(trimmedQuery) ||
-        p.tags.some(t => t.toLowerCase().includes(trimmedQuery))
-      ).slice(0, 5)
-    : [];
+  const handleToggleMobileSearch = () => {
+    clearVoiceError();
+    if (isMobileSearchOpen) {
+      stopListening();
+      setIsMobileSearchOpen(false);
+      setSearchQuery('');
+    } else {
+      hasCompletedSearchRef.current = false;
+      setSearchQuery('');
+      setIsMobileSearchOpen(true);
+    }
+  };
 
-  const matchingCollections = trimmedQuery.length > 0
-    ? collections.filter(c =>
-        c.title.toLowerCase().includes(trimmedQuery) ||
-        c.description.toLowerCase().includes(trimmedQuery)
-      ).slice(0, 3)
-    : [];
+  const handleDesktopInputFocus = () => {
+    if (hasCompletedSearchRef.current) {
+      setSearchQuery('');
+      hasCompletedSearchRef.current = false;
+    }
+    setIsDropdownOpen(true);
+  };
+
+  const handleInputChange = (e) => {
+    hasCompletedSearchRef.current = false;
+    clearVoiceError();
+    setSearchQuery(e.target.value);
+    setIsDropdownOpen(true);
+  };
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     if (!trimmedQuery) return;
+    stopListening();
+
+    // Only navigate to /search when matching results exist; if none exist, keep the
+    // single compact empty message visible directly below the existing search bar.
+    if (!hasAnyMatches) {
+      setIsDropdownOpen(true);
+      return;
+    }
+
+    hasCompletedSearchRef.current = true;
     setIsDropdownOpen(false);
     setIsMobileSearchOpen(false);
     navigate(`/search?q=${encodeURIComponent(trimmedQuery)}`);
   };
 
   const handleSelectProduct = (productId) => {
+    stopListening();
+    hasCompletedSearchRef.current = true;
     setIsDropdownOpen(false);
     setIsMobileSearchOpen(false);
     setSearchQuery('');
@@ -85,17 +185,93 @@ export const Navbar = ({ onToggleSidebar }) => {
   };
 
   const handleSelectCollection = (slug) => {
+    stopListening();
+    hasCompletedSearchRef.current = true;
     setIsDropdownOpen(false);
     setIsMobileSearchOpen(false);
     setSearchQuery('');
     navigate(`/collection/${slug}`);
   };
 
+  const showDesktopPopover = isDropdownOpen && (trimmedQuery.length > 0 || isListening || Boolean(voiceError));
+  const showMobilePopover = trimmedQuery.length > 0 || isListening || Boolean(voiceError);
+
+  const renderSearchResultsBody = () => (
+    <>
+      {isListening && (
+        <div className="voice-status-bar listening" role="status" aria-live="polite">
+          <span className="voice-pulse-dot" />
+          <span>Listening... Speak to search (tap mic to stop)</span>
+        </div>
+      )}
+
+      {voiceError && (
+        <div className="voice-status-bar error" role="alert">
+          <span>{voiceError}</span>
+        </div>
+      )}
+
+      {trimmedQuery.length > 0 && (
+        !hasAnyMatches ? (
+          <div className="search-empty">
+            No posters or stickers matching '{trimmedQuery}'.
+          </div>
+        ) : (
+          <>
+            {matchingCollections.length > 0 && (
+              <div className="search-section">
+                <span className="search-section-label">Collections</span>
+                {matchingCollections.map(col => (
+                  <div
+                    key={col.id}
+                    className="search-collection-row"
+                    onClick={() => handleSelectCollection(col.slug)}
+                  >
+                    <img src={col.image} alt={col.title} className="search-thumb" />
+                    <div className="search-item-info">
+                      <span className="search-item-title">{col.title} Collection</span>
+                      <span className="search-item-meta">{col.itemCount}</span>
+                    </div>
+                    <ArrowRight size={14} className="search-item-arrow" />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {matchingProducts.length > 0 && (
+              <div className="search-section">
+                <span className="search-section-label">Products</span>
+                {matchingProducts.map(prod => (
+                  <div
+                    key={prod.id}
+                    className="search-product-row"
+                    onClick={() => handleSelectProduct(prod.id)}
+                  >
+                    <img src={prod.image} alt={prod.title} className="search-thumb" />
+                    <div className="search-item-info">
+                      <span className="search-item-title">{prod.title}</span>
+                      <span className="search-item-price">{formatPrice(prod.price)}</span>
+                    </div>
+                    <span className="search-item-category">{prod.category}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="search-view-all-row" onClick={handleSearchSubmit}>
+              <span>View all matching results for "{trimmedQuery}"</span>
+              <ArrowRight size={14} />
+            </div>
+          </>
+        )
+      )}
+    </>
+  );
+
   return (
     <header className="app-navbar">
       {/* LEFT: Mobile Hamburger & Brand or Desktop Search */}
       <div className="navbar-left">
-        {/* Mobile Hamburger Toggle */}
         <button
           className="mobile-nav-toggle"
           onClick={onToggleSidebar}
@@ -104,7 +280,6 @@ export const Navbar = ({ onToggleSidebar }) => {
           <Menu size={20} />
         </button>
 
-        {/* Mobile Brand Wordmark (Visible only on mobile) */}
         <Link to="/" className="mobile-navbar-brand" aria-label="Posterized Home">
           <span className="mobile-brand-title">POSTERIZED</span>
         </Link>
@@ -114,87 +289,33 @@ export const Navbar = ({ onToggleSidebar }) => {
           <form className="search-form" onSubmit={handleSearchSubmit}>
             <Search size={16} className="search-icon" />
             <input
+              ref={desktopInputRef}
               type="text"
-              placeholder="Search for posters, stickers, or collections..."
+              placeholder={isListening ? 'Listening...' : 'Search for posters, stickers, or collections...'}
               value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setIsDropdownOpen(true);
-              }}
-              onFocus={() => setIsDropdownOpen(true)}
+              onChange={handleInputChange}
+              onFocus={handleDesktopInputFocus}
               className="search-input"
               aria-label="Search"
             />
-            {searchQuery && (
-              <button
-                type="button"
-                className="clear-search-btn"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear Search"
-              >
-                <X size={14} />
-              </button>
-            )}
+            <button
+              type="button"
+              className={`voice-search-btn ${isListening ? 'listening' : ''}`}
+              onClick={() => {
+                setIsDropdownOpen(true);
+                toggleListening();
+              }}
+              aria-label={isListening ? 'Stop voice search' : 'Search by voice'}
+              aria-pressed={isListening}
+              title={isListening ? 'Stop listening' : 'Voice search'}
+            >
+              {isListening ? <MicOff size={16} /> : <Mic size={16} />}
+            </button>
           </form>
 
-          {/* Search Live Suggestions Popover (Desktop) */}
-          {isDropdownOpen && trimmedQuery.length > 0 && (
+          {showDesktopPopover && (
             <div className="search-results-dropdown">
-              {matchingProducts.length === 0 && matchingCollections.length === 0 ? (
-                <div className="search-empty">
-                  No posters or stickers matching "<strong>{searchQuery}</strong>"
-                </div>
-              ) : (
-                <>
-                  {matchingCollections.length > 0 && (
-                    <div className="search-section">
-                      <span className="search-section-label">Collections</span>
-                      {matchingCollections.map(col => (
-                        <div
-                          key={col.id}
-                          className="search-collection-row"
-                          onClick={() => handleSelectCollection(col.slug)}
-                        >
-                          <img src={col.image} alt={col.title} className="search-thumb" />
-                          <div className="search-item-info">
-                            <span className="search-item-title">{col.title} Collection</span>
-                            <span className="search-item-meta">{col.itemCount}</span>
-                          </div>
-                          <ArrowRight size={14} className="search-item-arrow" />
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {matchingProducts.length > 0 && (
-                    <div className="search-section">
-                      <span className="search-section-label">Products</span>
-                      {matchingProducts.map(prod => (
-                        <div
-                          key={prod.id}
-                          className="search-product-row"
-                          onClick={() => handleSelectProduct(prod.id)}
-                        >
-                          <img src={prod.image} alt={prod.title} className="search-thumb" />
-                          <div className="search-item-info">
-                            <span className="search-item-title">{prod.title}</span>
-                            <span className="search-item-price">{formatPrice(prod.price)}</span>
-                          </div>
-                          <span className="search-item-category">{prod.category}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <div
-                    className="search-view-all-row"
-                    onClick={handleSearchSubmit}
-                  >
-                    <span>View all matching results for "{searchQuery}"</span>
-                    <ArrowRight size={14} />
-                  </div>
-                </>
-              )}
+              {renderSearchResultsBody()}
             </div>
           )}
         </div>
@@ -202,17 +323,16 @@ export const Navbar = ({ onToggleSidebar }) => {
 
       {/* RIGHT: Search icon (mobile), Wishlist, Cart, Profile */}
       <div className="navbar-right">
-        {/* Mobile Search Toggle Icon */}
         <button
           type="button"
-          className="navbar-action-btn mobile-search-toggle-btn"
-          onClick={() => setIsMobileSearchOpen(prev => !prev)}
-          aria-label="Search"
+          className={`navbar-action-btn mobile-search-toggle-btn ${isMobileSearchOpen ? 'active' : ''}`}
+          onClick={handleToggleMobileSearch}
+          aria-label={isMobileSearchOpen ? 'Close search' : 'Search'}
+          aria-expanded={isMobileSearchOpen}
         >
           <Search size={20} className="action-icon" />
         </button>
 
-        {/* Wishlist Icon */}
         <Link
           to="/profile/wishlist"
           className="navbar-action-btn"
@@ -224,7 +344,6 @@ export const Navbar = ({ onToggleSidebar }) => {
           )}
         </Link>
 
-        {/* Cart Icon */}
         <Link
           to="/cart"
           className="navbar-action-btn"
@@ -236,7 +355,6 @@ export const Navbar = ({ onToggleSidebar }) => {
           )}
         </Link>
 
-        {/* Profile Avatar / Neutral User Icon */}
         <Link
           to="/profile"
           className={customer?.avatar ? 'profile-avatar-link' : 'navbar-action-btn'}
@@ -254,7 +372,7 @@ export const Navbar = ({ onToggleSidebar }) => {
         </Link>
       </div>
 
-      {/* EXPANDABLE MOBILE SEARCH BAR OVERLAY */}
+      {/* EXPANDABLE MOBILE SEARCH BAR OVERLAY (No duplicate X buttons; single Mic icon) */}
       {isMobileSearchOpen && (
         <div className="mobile-search-overlay-bar" ref={mobileSearchRef}>
           <form className="mobile-search-form" onSubmit={handleSearchSubmit}>
@@ -262,85 +380,27 @@ export const Navbar = ({ onToggleSidebar }) => {
             <input
               ref={mobileInputRef}
               type="text"
-              placeholder="Search posters, stickers, collections..."
+              placeholder={isListening ? 'Listening...' : 'Search posters, stickers, collections...'}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={handleInputChange}
               className="mobile-search-input"
               aria-label="Mobile Search"
             />
-            {searchQuery && (
-              <button
-                type="button"
-                className="clear-search-btn"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear Search"
-              >
-                <X size={16} />
-              </button>
-            )}
             <button
               type="button"
-              className="mobile-search-close-icon"
-              onClick={() => setIsMobileSearchOpen(false)}
-              aria-label="Close search"
+              className={`voice-search-btn ${isListening ? 'listening' : ''}`}
+              onClick={toggleListening}
+              aria-label={isListening ? 'Stop voice search' : 'Search by voice'}
+              aria-pressed={isListening}
+              title={isListening ? 'Stop listening' : 'Voice search'}
             >
-              <X size={20} />
+              {isListening ? <MicOff size={18} /> : <Mic size={18} />}
             </button>
           </form>
 
-          {/* Live results popover under mobile search */}
-          {trimmedQuery.length > 0 && (
+          {showMobilePopover && (
             <div className="mobile-search-results-dropdown">
-              {matchingProducts.length === 0 && matchingCollections.length === 0 ? (
-                <div className="search-empty">
-                  No posters or stickers matching "<strong>{searchQuery}</strong>"
-                </div>
-              ) : (
-                <>
-                  {matchingCollections.length > 0 && (
-                    <div className="search-section">
-                      <span className="search-section-label">Collections</span>
-                      {matchingCollections.map(col => (
-                        <div
-                          key={col.id}
-                          className="search-collection-row"
-                          onClick={() => handleSelectCollection(col.slug)}
-                        >
-                          <img src={col.image} alt={col.title} className="search-thumb" />
-                          <div className="search-item-info">
-                            <span className="search-item-title">{col.title} Collection</span>
-                            <span className="search-item-meta">{col.itemCount}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {matchingProducts.length > 0 && (
-                    <div className="search-section">
-                      <span className="search-section-label">Products</span>
-                      {matchingProducts.map(prod => (
-                        <div
-                          key={prod.id}
-                          className="search-product-row"
-                          onClick={() => handleSelectProduct(prod.id)}
-                        >
-                          <img src={prod.image} alt={prod.title} className="search-thumb" />
-                          <div className="search-item-info">
-                            <span className="search-item-title">{prod.title}</span>
-                            <span className="search-item-price">{formatPrice(prod.price)}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="search-view-all-row" onClick={handleSearchSubmit}>
-                    <span>View all results for "{searchQuery}"</span>
-                    <ArrowRight size={14} />
-                  </div>
-                </>
-              )}
+              {renderSearchResultsBody()}
             </div>
           )}
         </div>

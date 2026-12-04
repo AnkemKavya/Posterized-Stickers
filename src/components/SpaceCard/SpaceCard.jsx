@@ -14,10 +14,11 @@ const SPACE_ICON_MAP = {
 
 export const SpaceCard = ({ id, name, iconName, image, query }) => {
   const IconComponent = SPACE_ICON_MAP[iconName] || Bed;
+  const targetCatalog = query === 'laptop' || query === 'car' ? 'stickers' : 'posters';
 
   return (
     <Link
-      to={`/posters?space=${query}`}
+      to={`/${targetCatalog}?space=${query}`}
       className="space-card"
       aria-label={`Shop items for ${name}`}
     >

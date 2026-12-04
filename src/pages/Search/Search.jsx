@@ -1,10 +1,18 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search as SearchIcon } from 'lucide-react';
+import { Search as SearchIcon, Mic, MicOff } from 'lucide-react';
+import { BackButton } from '../../components/BackButton/BackButton';
 import { ProductToolbar } from '../../components/ProductToolbar/ProductToolbar';
 import { ProductGrid } from '../../components/ProductGrid/ProductGrid';
 import { CollectionCard } from '../../components/CollectionCard/CollectionCard';
 import { useProducts } from '../../context/ProductContext';
+import { useVoiceSearch } from '../../hooks/useVoiceSearch';
+import {
+  computePriceBounds,
+  extractCategoryOptions,
+  extractThemeOptions,
+  filterAndSortProducts
+} from '../../utils/productFilters';
 import './Search.css';
 
 export const Search = () => {
@@ -21,38 +29,34 @@ export const Search = () => {
   const [sortBy, setSortBy] = useState('popular');
   const [currentMaxPrice, setCurrentMaxPrice] = useState(null);
 
-  const searchCategories = [
-    'All Items',
-    'Posters',
-    'Stickers',
-    'Single Posters',
-    '2-Piece Posters',
-    '3-Piece Split Posters',
-    'Poster Sets',
-    'Laptop',
-    'Phone'
-  ];
+  useEffect(() => {
+    setSearchInput(query);
+  }, [query]);
 
-  const searchThemes = [
-    'Anime',
-    'Gaming',
-    'Cars',
-    'Movies',
-    'Music',
-    'Sports',
-    'Funny',
-    'Memes',
-    'Cute',
-    'Aesthetic',
-    'Motivation',
-    'Quotes',
-    'Minimal'
-  ];
+  const {
+    isListening,
+    voiceError,
+    clearVoiceError,
+    stopListening,
+    toggleListening
+  } = useVoiceSearch({
+    onTranscript: (spokenText, isFinal) => {
+      // Voice search replaces previous search term cleanly
+      setSearchInput(spokenText);
+      if (isFinal && spokenText.trim()) {
+        setSearchParams({ q: spokenText.trim() });
+      }
+    }
+  });
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    if (searchInput.trim()) {
-      setSearchParams({ q: searchInput.trim() });
+    stopListening();
+    const cleaned = searchInput.trim();
+    if (cleaned) {
+      setSearchParams({ q: cleaned });
+    } else {
+      setSearchParams({});
     }
   };
 
@@ -61,20 +65,40 @@ export const Search = () => {
   const baseMatchingProducts = useMemo(() => {
     return trimmed
       ? products.filter(p =>
-          p.title.toLowerCase().includes(trimmed) ||
+          p.title?.toLowerCase().includes(trimmed) ||
           p.theme?.toLowerCase().includes(trimmed) ||
-          p.category.toLowerCase().includes(trimmed) ||
+          p.category?.toLowerCase().includes(trimmed) ||
+          p.subCategory?.toLowerCase().includes(trimmed) ||
           p.tags?.some(t => t.toLowerCase().includes(trimmed)) ||
           p.description?.toLowerCase().includes(trimmed)
         )
       : [];
   }, [products, trimmed]);
 
-  const maxSearchPrice = useMemo(() => {
-    const highest = baseMatchingProducts.reduce((max, p) => Math.max(max, Number(p.price) || 0), 0);
-    return Math.max(1200, highest);
-  }, [baseMatchingProducts]);
-  const effectiveMaxPrice = currentMaxPrice ?? maxSearchPrice;
+  const matchingCollections = useMemo(() => {
+    return trimmed
+      ? collections.filter(c =>
+          c.title?.toLowerCase().includes(trimmed) ||
+          c.description?.toLowerCase().includes(trimmed)
+        )
+      : [];
+  }, [collections, trimmed]);
+
+  const { minPrice, maxPrice } = useMemo(
+    () => computePriceBounds(baseMatchingProducts, 1200),
+    [baseMatchingProducts]
+  );
+  const effectiveMaxPrice = currentMaxPrice ?? maxPrice;
+
+  const searchCategories = useMemo(
+    () => extractCategoryOptions(baseMatchingProducts, 'All Items', true, selectedCategory),
+    [baseMatchingProducts, selectedCategory]
+  );
+
+  const searchThemes = useMemo(
+    () => extractThemeOptions(baseMatchingProducts, selectedTheme),
+    [baseMatchingProducts, selectedTheme]
+  );
 
   const resetFilters = () => {
     setSelectedCategory('');
@@ -83,109 +107,97 @@ export const Search = () => {
     setSelectedOrientation('');
     setInStockOnly(false);
     setCurrentMaxPrice(null);
+    setSortBy('popular');
   };
 
-  const matchingCollections = useMemo(() => {
-    return trimmed
-      ? collections.filter(c =>
-          c.title.toLowerCase().includes(trimmed) ||
-          c.description.toLowerCase().includes(trimmed)
-        )
-      : [];
-  }, [collections, trimmed]);
-
   const filteredProducts = useMemo(() => {
-    let result = [...baseMatchingProducts];
+    return filterAndSortProducts(baseMatchingProducts, {
+      category: selectedCategory,
+      theme: selectedTheme,
+      size: selectedSize,
+      orientation: selectedOrientation,
+      inStockOnly,
+      maxPrice: effectiveMaxPrice,
+      sortBy
+    });
+  }, [
+    baseMatchingProducts,
+    selectedCategory,
+    selectedTheme,
+    selectedSize,
+    selectedOrientation,
+    inStockOnly,
+    effectiveMaxPrice,
+    sortBy
+  ]);
 
-    if (selectedCategory && selectedCategory !== 'All Items') {
-      const cat = selectedCategory.toLowerCase();
-      result = result.filter(p =>
-        p.category?.toLowerCase() === cat ||
-        p.subCategory?.toLowerCase() === cat ||
-        p.tags?.some(t => t.toLowerCase() === cat)
-      );
-    }
-
-    if (selectedTheme && selectedTheme !== 'All Themes') {
-      const t = selectedTheme.toLowerCase();
-      result = result.filter(p => {
-        const pTheme = (p.theme || '').toLowerCase();
-        const pTags = p.tags ? p.tags.map(tag => tag.toLowerCase()) : [];
-        if (t === 'movies') {
-          return pTheme === 'movies' || pTheme === 'superheroes' || pTags.includes('movies') || pTags.includes('superheroes');
-        }
-        if (t === 'sports') {
-          return pTheme === 'sports' || pTheme === 'cricket' || pTags.includes('sports') || pTags.includes('cricket');
-        }
-        if (t === 'memes') {
-          return pTheme === 'memes' || pTheme === 'funny' || pTags.includes('memes') || pTags.includes('funny');
-        }
-        if (t === 'funny') {
-          return pTheme === 'funny' || pTheme === 'memes' || pTags.includes('funny') || pTags.includes('memes');
-        }
-        return pTheme === t || pTags.includes(t);
-      });
-    }
-
-    if (selectedSize) {
-      result = result.filter(p => p.sizes?.some(s => s.name === selectedSize));
-    }
-
-    if (selectedOrientation) {
-      result = result.filter(p => p.orientation?.toLowerCase() === selectedOrientation.toLowerCase());
-    }
-
-    if (inStockOnly) {
-      result = result.filter(p => p.stock > 0);
-    }
-
-    if (effectiveMaxPrice) {
-      result = result.filter(p => p.price <= effectiveMaxPrice);
-    }
-
-    // Sorting
-    if (sortBy === 'newest') {
-      result.sort((a, b) => (b.isNew ? 1 : 0) - (a.isNew ? 1 : 0));
-    } else if (sortBy === 'price-low') {
-      result.sort((a, b) => a.price - b.price);
-    } else if (sortBy === 'price-high') {
-      result.sort((a, b) => b.price - a.price);
-    } else if (sortBy === 'rating') {
-      result.sort((a, b) => (b.rating || 0) - (a.rating || 0));
-    } else {
-      result.sort((a, b) => (b.isBestSeller ? 1 : 0) - (a.isBestSeller ? 1 : 0) || (b.reviewCount || 0) - (a.reviewCount || 0));
-    }
-
-    return result;
-  }, [baseMatchingProducts, selectedCategory, selectedTheme, selectedSize, selectedOrientation, inStockOnly, effectiveMaxPrice, sortBy]);
+  const hasBaseResults = matchingCollections.length > 0 || baseMatchingProducts.length > 0;
+  const showEmptyMessage = trimmed.length > 0 && !hasBaseResults;
 
   return (
     <div className="search-page-container">
-      {/* Search Header Form */}
+      <BackButton fallbackPath="/" />
+
+      {/* Search Header Form (single unified search interface, no X clear buttons) */}
       <div className="search-header-card">
-        <h1 className="search-page-title">Search Results</h1>
+        <h1 className="search-page-title">Search</h1>
         <form className="search-page-form" onSubmit={handleSearchSubmit}>
           <SearchIcon size={18} className="search-bar-icon" />
           <input
             type="text"
-            placeholder="Search for posters, stickers, themes, or collections..."
+            placeholder={isListening ? 'Listening...' : 'Search for posters, stickers, themes, or collections...'}
             value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
+            onChange={(e) => {
+              clearVoiceError();
+              setSearchInput(e.target.value);
+            }}
             className="search-page-input"
+            aria-label="Search posters and stickers"
           />
-          <button type="submit" className="btn btn-primary">
+          <button
+            type="button"
+            className={`voice-search-btn ${isListening ? 'listening' : ''}`}
+            onClick={toggleListening}
+            aria-label={isListening ? 'Stop voice search' : 'Search by voice'}
+            aria-pressed={isListening}
+            title={isListening ? 'Stop listening' : 'Voice search'}
+          >
+            {isListening ? <MicOff size={17} /> : <Mic size={17} />}
+          </button>
+          <button type="submit" className="btn btn-primary search-submit-btn">
             Search
           </button>
         </form>
 
-        {query && (
+        {isListening && (
+          <div className="search-voice-feedback listening" role="status" aria-live="polite">
+            <span className="voice-pulse-dot" />
+            <span>Listening... Speak to search (tap mic to stop)</span>
+          </div>
+        )}
+
+        {voiceError && (
+          <div className="search-voice-feedback error" role="alert">
+            <span>{voiceError}</span>
+          </div>
+        )}
+
+        {showEmptyMessage && (
+          <p className="search-single-empty-msg">
+            No posters or stickers matching '{query.trim()}'.
+          </p>
+        )}
+
+        {trimmed.length > 0 && hasBaseResults && (
           <p className="search-query-summary">
-            Showing results for "<strong>{query}</strong>" &bull; {filteredProducts.length} products, {matchingCollections.length} collections
+            Showing results for "<strong>{query}</strong>" &bull; {filteredProducts.length}{' '}
+            {filteredProducts.length === 1 ? 'product' : 'products'}
+            {matchingCollections.length > 0 ? `, ${matchingCollections.length} collections` : ''}
           </p>
         )}
       </div>
 
-      {/* Collections Results */}
+      {/* Matching Collections (only shown when collections match) */}
       {matchingCollections.length > 0 && (
         <section className="search-section-block">
           <div className="section-header-row">
@@ -199,21 +211,19 @@ export const Search = () => {
         </section>
       )}
 
-      {/* Products Results */}
-      <section className="search-section-block">
-        <div className="section-header-row">
-          <h2 className="section-title">Matching Posters & Stickers</h2>
-        </div>
+      {/* Matching Products (only shown when matching products exist; never renders empty section card on zero query matches) */}
+      {baseMatchingProducts.length > 0 && (
+        <section className="search-section-block">
+          <div className="section-header-row">
+            <h2 className="section-title">Matching Posters &amp; Stickers</h2>
+          </div>
 
-        {/* Product Count */}
-        <div className="catalog-count-row">
-          <span className="results-count-text">
-            {filteredProducts.length} {filteredProducts.length === 1 ? 'product' : 'products'} found
-          </span>
-        </div>
+          <div className="catalog-count-row">
+            <span className="results-count-text">
+              {filteredProducts.length} {filteredProducts.length === 1 ? 'product' : 'products'} found
+            </span>
+          </div>
 
-        {/* Compact Toolbar */}
-        {baseMatchingProducts.length > 0 && (
           <ProductToolbar
             categories={searchCategories}
             selectedCategory={selectedCategory}
@@ -226,12 +236,12 @@ export const Search = () => {
             selectedSize={selectedSize}
             onSelectSize={setSelectedSize}
             showSizes={true}
-            orientations={['Portrait', 'Landscape']}
+            orientations={['Portrait', 'Landscape', 'Square']}
             selectedOrientation={selectedOrientation}
             onSelectOrientation={setSelectedOrientation}
             showOrientation={true}
-            minPrice={99}
-            maxPrice={maxSearchPrice}
+            minPrice={minPrice}
+            maxPrice={maxPrice}
             currentMaxPrice={effectiveMaxPrice}
             onPriceChange={setCurrentMaxPrice}
             showPrice={true}
@@ -243,14 +253,15 @@ export const Search = () => {
             resultCount={filteredProducts.length}
             itemLabel="products"
           />
-        )}
 
-        <ProductGrid
-          products={filteredProducts}
-          columns={4}
-          emptyMessage={`No posters or stickers matched "${query}". Try searching for anime, gaming, motivational, or stickers.`}
-        />
-      </section>
+          <ProductGrid
+            products={filteredProducts}
+            columns={4}
+            emptyMessage="No matching products fit the selected filters."
+            onResetFilters={resetFilters}
+          />
+        </section>
+      )}
     </div>
   );
 };

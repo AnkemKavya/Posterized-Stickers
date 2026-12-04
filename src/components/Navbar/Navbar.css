@@ -1,5 +1,7 @@
 .app-navbar {
   height: var(--navbar-height);
+  width: 100%;
+  max-width: 100%;
   background-color: var(--bg-content);
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
@@ -16,6 +18,7 @@
   align-items: center;
   gap: 16px;
   flex: 1;
+  min-width: 0;
   max-width: 520px;
 }
 
@@ -31,6 +34,7 @@
   background: none;
   border: none;
   cursor: pointer;
+  flex-shrink: 0;
   transition: background-color var(--transition-fast);
 }
 
@@ -43,6 +47,7 @@
   display: none;
   align-items: center;
   text-decoration: none;
+  min-width: 0;
 }
 
 .mobile-brand-title {
@@ -50,23 +55,27 @@
   font-weight: 800;
   letter-spacing: 0.8px;
   color: var(--text-primary);
+  white-space: nowrap;
 }
 
 /* Desktop Search Field */
 .search-wrapper {
   position: relative;
   width: 100%;
+  min-width: 0;
 }
 
 .search-form {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   background-color: var(--bg-input);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  padding: 8px 14px;
+  padding: 6px 10px 6px 14px;
   transition: all var(--transition-fast);
+  width: 100%;
+  min-width: 0;
 }
 
 .search-form:focus-within {
@@ -82,6 +91,8 @@
 
 .search-input {
   width: 100%;
+  min-width: 0;
+  flex: 1;
   border: none;
   background: transparent;
   outline: none;
@@ -93,18 +104,75 @@
   color: var(--text-secondary);
 }
 
-.clear-search-btn {
-  color: var(--text-muted);
-  display: flex;
+/* Voice Search Microphone Button */
+.voice-search-btn {
+  display: inline-flex;
   align-items: center;
-  padding: 2px;
-  background: none;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--text-secondary);
+  background: transparent;
   border: none;
   cursor: pointer;
+  flex-shrink: 0;
+  transition: all var(--transition-fast);
 }
 
-.clear-search-btn:hover {
+.voice-search-btn:hover {
+  background-color: var(--bg-muted);
   color: var(--text-primary);
+}
+
+.voice-search-btn.listening {
+  background-color: #fee2e2;
+  color: #dc2626;
+  animation: micPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes micPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(220, 38, 38, 0);
+  }
+}
+
+.voice-status-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.voice-status-bar.listening {
+  background-color: #fef2f2;
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.voice-status-bar.error {
+  background-color: #fffbeb;
+  color: #b45309;
+  font-weight: 500;
+}
+
+.voice-pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #dc2626;
+  flex-shrink: 0;
+  animation: dotBlink 1s ease-in-out infinite;
+}
+
+@keyframes dotBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
 }
 
 /* Search Dropdown Results (Desktop) */
@@ -124,10 +192,11 @@
 }
 
 .search-empty {
-  padding: 18px 16px;
+  padding: 14px 16px;
   font-size: 13px;
   color: var(--text-secondary);
   text-align: center;
+  word-break: break-word;
 }
 
 .search-section {
@@ -153,6 +222,7 @@
   padding: 8px 16px;
   cursor: pointer;
   transition: background-color var(--transition-fast);
+  min-width: 0;
 }
 
 .search-product-row:hover,
@@ -172,12 +242,16 @@
   display: flex;
   flex-direction: column;
   flex: 1;
+  min-width: 0;
 }
 
 .search-item-title {
   font-size: 13px;
   font-weight: 500;
   color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .search-item-price {
@@ -195,16 +269,19 @@
   font-size: 11px;
   text-transform: capitalize;
   color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .search-item-arrow {
   color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .search-view-all-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 12px 16px;
   background-color: var(--bg-muted);
   font-size: 12.5px;
@@ -223,6 +300,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
+  flex-shrink: 0;
 }
 
 .navbar-action-btn {
@@ -240,7 +318,8 @@
   transition: background-color var(--transition-fast);
 }
 
-.navbar-action-btn:hover {
+.navbar-action-btn:hover,
+.navbar-action-btn.active {
   background-color: var(--bg-muted);
 }
 
@@ -286,11 +365,12 @@
   top: 0;
   left: 0;
   right: 0;
+  width: 100%;
   height: var(--navbar-height);
   background-color: var(--bg-content);
   display: flex;
   align-items: center;
-  padding: 0 14px;
+  padding: 0 12px;
   z-index: 105;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
   animation: mobileSearchSlideDown 0.2s ease-out;
@@ -310,15 +390,24 @@
 .mobile-search-form {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
+  min-width: 0;
   background-color: var(--bg-input);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-sm);
-  padding: 7px 12px;
+  padding: 6px 10px;
+}
+
+.mobile-search-form:focus-within {
+  background-color: var(--bg-content);
+  border-color: var(--border-focus);
 }
 
 .mobile-search-input {
   flex: 1;
+  min-width: 0;
+  width: 100%;
   border: none;
   background: transparent;
   outline: none;
@@ -326,22 +415,12 @@
   color: var(--text-primary);
 }
 
-.mobile-search-close-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  padding: 4px;
-}
-
 .mobile-search-results-dropdown {
   position: absolute;
   top: 100%;
   left: 0;
   right: 0;
+  width: 100%;
   background-color: var(--bg-content);
   border-bottom: 1px solid var(--border-card);
   box-shadow: var(--shadow-lg);
@@ -353,32 +432,29 @@
 /* ==================== MOBILE SCREEN SIZING (<= 900px) ==================== */
 @media (max-width: 900px) {
   .app-navbar {
-    padding: 0 14px;
+    padding: 0 12px;
   }
 
   .mobile-nav-toggle {
     display: flex;
   }
 
-  /* Show brand in mobile navbar */
   .mobile-navbar-brand {
     display: flex;
   }
 
-  /* Hide desktop permanent search input */
   .desktop-search-bar {
     display: none !important;
   }
 
-  /* Show mobile search icon in navbar right */
   .mobile-search-toggle-btn {
     display: flex;
   }
 
   .navbar-left {
-    flex: auto;
+    flex: 1;
     max-width: none;
-    gap: 10px;
+    gap: 8px;
   }
 
   .navbar-right {
@@ -393,5 +469,34 @@
   .navbar-avatar-img {
     width: 30px;
     height: 30px;
+  }
+}
+
+@media (max-width: 400px) {
+  .app-navbar {
+    padding: 0 10px;
+  }
+
+  .navbar-left {
+    gap: 6px;
+  }
+
+  .mobile-nav-toggle {
+    width: 32px;
+    height: 32px;
+  }
+
+  .mobile-brand-title {
+    font-size: 14px;
+    letter-spacing: 0.5px;
+  }
+
+  .navbar-right {
+    gap: 2px;
+  }
+
+  .navbar-action-btn {
+    width: 32px;
+    height: 32px;
   }
 }

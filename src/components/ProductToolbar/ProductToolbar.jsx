@@ -11,6 +11,9 @@ export const ProductToolbar = ({
   themes = [],
   selectedTheme = '',
   onSelectTheme,
+  showThemes = true,
+  selectedSpace = '',
+  onClearSpace,
   sizes = ['A5', 'A4', 'A3', 'A2'],
   selectedSize = '',
   onSelectSize,
@@ -19,7 +22,7 @@ export const ProductToolbar = ({
   selectedOrientation = '',
   onSelectOrientation,
   showOrientation = true,
-  minPrice = 99,
+  minPrice = 50,
   maxPrice = 1200,
   currentMaxPrice = 1200,
   onPriceChange,
@@ -94,48 +97,56 @@ export const ProductToolbar = ({
 
   // Calculate active filter count
   let activeFilterCount = 0;
-  if (selectedCategory && selectedCategory !== 'All' && !selectedCategory.startsWith('All ')) activeFilterCount++;
-  if (selectedTheme && selectedTheme !== 'All' && selectedTheme !== 'all') activeFilterCount++;
-  if (selectedSize && selectedSize !== 'All') activeFilterCount++;
-  if (selectedOrientation && selectedOrientation !== 'All') activeFilterCount++;
-  if (currentMaxPrice && maxPrice && currentMaxPrice < maxPrice) activeFilterCount++;
+  if (selectedCategory && selectedCategory !== 'All' && !selectedCategory.toLowerCase().startsWith('all ')) activeFilterCount++;
+  if (selectedTheme && selectedTheme.toLowerCase() !== 'all' && selectedTheme.toLowerCase() !== 'all themes') activeFilterCount++;
+  if (selectedSpace) activeFilterCount++;
+  if (selectedSize && selectedSize.toLowerCase() !== 'all') activeFilterCount++;
+  if (selectedOrientation && selectedOrientation.toLowerCase() !== 'all') activeFilterCount++;
+  if (currentMaxPrice !== null && currentMaxPrice !== undefined && maxPrice && Number(currentMaxPrice) < Number(maxPrice)) activeFilterCount++;
   if (inStockOnly) activeFilterCount++;
 
   // Build active filter chips
   const activeChips = [];
-  if (selectedCategory && selectedCategory !== 'All' && !selectedCategory.startsWith('All ')) {
+  if (selectedCategory && selectedCategory !== 'All' && !selectedCategory.toLowerCase().startsWith('all ')) {
     activeChips.push({
       id: 'category',
       label: selectedCategory,
       onRemove: () => onSelectCategory && onSelectCategory('')
     });
   }
-  if (selectedTheme && selectedTheme !== 'All' && selectedTheme !== 'all') {
+  if (selectedTheme && selectedTheme.toLowerCase() !== 'all' && selectedTheme.toLowerCase() !== 'all themes') {
     activeChips.push({
       id: 'theme',
       label: selectedTheme,
       onRemove: () => onSelectTheme && onSelectTheme('')
     });
   }
-  if (selectedSize && selectedSize !== 'All') {
+  if (selectedSpace) {
+    activeChips.push({
+      id: 'space',
+      label: `Space: ${selectedSpace.charAt(0).toUpperCase() + selectedSpace.slice(1)}`,
+      onRemove: () => onClearSpace && onClearSpace()
+    });
+  }
+  if (selectedSize && selectedSize.toLowerCase() !== 'all') {
     activeChips.push({
       id: 'size',
       label: selectedSize,
       onRemove: () => onSelectSize && onSelectSize('')
     });
   }
-  if (selectedOrientation && selectedOrientation !== 'All') {
+  if (selectedOrientation && selectedOrientation.toLowerCase() !== 'all') {
     activeChips.push({
       id: 'orientation',
       label: selectedOrientation,
       onRemove: () => onSelectOrientation && onSelectOrientation('')
     });
   }
-  if (currentMaxPrice && maxPrice && currentMaxPrice < maxPrice) {
+  if (currentMaxPrice !== null && currentMaxPrice !== undefined && maxPrice && Number(currentMaxPrice) < Number(maxPrice)) {
     activeChips.push({
       id: 'price',
       label: `Under ${formatPrice(currentMaxPrice)}`,
-      onRemove: () => onPriceChange && onPriceChange(maxPrice)
+      onRemove: () => onPriceChange && onPriceChange(null)
     });
   }
   if (inStockOnly) {
@@ -179,13 +190,21 @@ export const ProductToolbar = ({
                 </button>
                 {categories.map((cat) => {
                   const isAll = cat.toLowerCase().startsWith('all ');
-                  const isSelected = isAll ? !selectedCategory : selectedCategory === cat;
+                  const isSelected = isAll
+                    ? !selectedCategory
+                    : selectedCategory.toLowerCase() === cat.toLowerCase();
                   return (
                     <button
                       key={cat}
                       type="button"
                       className={`filter-option-chip ${isSelected ? 'active' : ''}`}
-                      onClick={() => onSelectCategory(isAll ? '' : (selectedCategory === cat ? '' : cat))}
+                      onClick={() =>
+                        onSelectCategory(
+                          isAll
+                            ? ''
+                            : (selectedCategory.toLowerCase() === cat.toLowerCase() ? '' : cat)
+                        )
+                      }
                     >
                       {cat}
                     </button>
@@ -198,7 +217,7 @@ export const ProductToolbar = ({
       )}
 
       {/* 2. Theme Section */}
-      {themes.length > 0 && (
+      {showThemes && themes.length > 0 && (
         <div className="filter-accordion-item">
           <button
             type="button"
@@ -344,7 +363,7 @@ export const ProductToolbar = ({
                   type="range"
                   min={minPrice}
                   max={maxPrice}
-                  step={25}
+                  step={10}
                   value={currentMaxPrice}
                   onChange={(e) => onPriceChange(Number(e.target.value))}
                   className="filter-range-input"
@@ -590,7 +609,7 @@ export const ProductToolbar = ({
                 className="btn btn-primary drawer-apply-btn"
                 onClick={() => setIsOpen(false)}
               >
-                Apply Filters {resultCount > 0 ? `(${resultCount})` : ''}
+                Apply Filters ({resultCount})
               </button>
             </div>
           </div>
