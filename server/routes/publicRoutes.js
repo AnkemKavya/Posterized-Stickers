@@ -1055,20 +1055,9 @@ router.post('/visitors/track', async (req, res, next) => {
       c.visitorVisits.findOne({ visitorId, sessionId })
     ]);
 
-    if (!existingVisitor) {
-      await c.visitors.insertOne({
-        visitorId,
-        sessionId,
-        deviceType,
-        firstVisitAt: nowIso,
-        lastVisitAt: nowIso,
-        totalVisits: 1,
-        pageViews: 1,
-        lastPath: cleanPath
-      });
-    } else {
+    const applyUpdate = () => {
       const incrementSession = existingSessionVisit ? 0 : 1;
-      await c.visitors.updateOne(
+      return c.visitors.updateOne(
         { visitorId },
         {
           $set: {
@@ -1083,6 +1072,29 @@ router.post('/visitors/track', async (req, res, next) => {
           }
         }
       );
+    };
+
+    if (!existingVisitor) {
+      try {
+        await c.visitors.insertOne({
+          visitorId,
+          sessionId,
+          deviceType,
+          firstVisitAt: nowIso,
+          lastVisitAt: nowIso,
+          totalVisits: 1,
+          pageViews: 1,
+          lastPath: cleanPath
+        });
+      } catch (insertErr) {
+        if (insertErr?.code === 11000) {
+          await applyUpdate();
+        } else {
+          throw insertErr;
+        }
+      }
+    } else {
+      await applyUpdate();
     }
 
     await c.visitorVisits.insertOne({
