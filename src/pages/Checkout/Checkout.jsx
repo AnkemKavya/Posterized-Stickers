@@ -1,13 +1,13 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
   MessageCircle,
   ShieldCheck,
   ArrowLeft,
-  AlertCircle,
-  Truck,
   CheckCircle2,
-  Copy
+  Copy,
+  Loader2,
+  MapPin
 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { useProfile } from '../../context/ProfileContext';
@@ -18,27 +18,62 @@ import { STORE_CONFIG } from '../../config/storeConfig';
 import './Checkout.css';
 
 export const Checkout = () => {
-  const navigate = useNavigate();
   const { cartItems, totals } = useCart();
   const { customer, updateCustomer, addresses, addOrder } = useProfile();
 
-  // Pick default saved address if available
-  const defaultAddr = addresses.find(a => a.isDefault) || addresses[0] || {};
+  // Only use details previously saved by THIS guest/user (never defaults for new guests)
+  const defaultAddr = addresses.find(a => a.isDefault) || addresses[0] || null;
 
   const [customerDetails, setCustomerDetails] = useState(() => ({
-    name: customer?.name || defaultAddr.fullName || '',
-    phone: customer?.phone || defaultAddr.phone || '',
-    address: customer?.address || defaultAddr.addressLine || '',
-    city: customer?.city || defaultAddr.city || '',
-    state: customer?.state || defaultAddr.state || '',
-    pincode: customer?.pincode || defaultAddr.pincode || '',
+    name: customer?.name || defaultAddr?.fullName || '',
+    phone: customer?.phone || defaultAddr?.phone || '',
     email: customer?.email || '',
+    houseFlat: customer?.houseFlat || defaultAddr?.houseFlat || '',
+    streetArea: customer?.streetArea || defaultAddr?.streetArea || customer?.address || defaultAddr?.addressLine || '',
+    landmark: customer?.landmark || defaultAddr?.landmark || '',
+    pincode: customer?.pincode || defaultAddr?.pincode || '',
+    city: customer?.city || defaultAddr?.city || '',
+    state: customer?.state || defaultAddr?.state || '',
     notes: ''
   }));
 
   const [errors, setErrors] = useState({});
   const [isCopied, setIsCopied] = useState(false);
   const [orderSentNotice, setOrderSentNotice] = useState(false);
+
+  // Pincode autofill state
+  const [isLookingUpPincode, setIsLookingUpPincode] = useState(false);
+  const [pincodeStatus, setPincodeStatus] = useState(null); // { type: 'success' | 'error' | 'unavailable', message: string }
+  const lookupAbortRef = useRef(null);
+  const hasUserEditedRef = useRef(false);
+
+  // Sync returning guest's hydrated profile once if user hasn't typed yet
+  useEffect(() => {
+    if (hasUserEditedRef.current) return;
+    if (!customer && !defaultAddr) return;
+
+    setCustomerDetails(prev => ({
+      ...prev,
+      name: prev.name || customer?.name || defaultAddr?.fullName || '',
+      phone: prev.phone || customer?.phone || defaultAddr?.phone || '',
+      email: prev.email || customer?.email || '',
+      houseFlat: prev.houseFlat || customer?.houseFlat || defaultAddr?.houseFlat || '',
+      streetArea: prev.streetArea || customer?.streetArea || defaultAddr?.streetArea || customer?.address || defaultAddr?.addressLine || '',
+      landmark: prev.landmark || customer?.landmark || defaultAddr?.landmark || '',
+      pincode: prev.pincode || customer?.pincode || defaultAddr?.pincode || '',
+      city: prev.city || customer?.city || defaultAddr?.city || '',
+      state: prev.state || customer?.state || defaultAddr?.state || ''
+    }));
+  }, [customer, defaultAddr]);
+
+  // Cleanup any in-flight pincode request on unmount
+  useEffect(() => {
+    return () => {
+      if (lookupAbortRef.current) {
+        lookupAbortRef.current.abort();
+      }
+    };
+  }, []);
 
   if (cartItems.length === 0) {
     return (
@@ -50,25 +85,147 @@ export const Checkout = () => {
     );
   }
 
+  const updateField = (field, value) => {
+    hasUserEditedRef.current = true;
+    setCustomerDetails(prev => ({ ...prev, [field]: value }));
+    if (errors[field]) {
+      setErrors(prev => ({ ...prev, [field]: '' }));
+    }
+  };
+
+  const lookupPincode = async (pin) => {
+    if (lookupAbortRef.current) {
+      lookupAbortRef.current.abort();
+    }
+
+    if (!/^[1-9][0-9]{5}$/.test(pin)) {
+      const msg = 'Please enter a valid 6-digit Indian PIN code (cannot start with 0).';
+      setPincodeStatus({ type: 'error', message: msg });
+      setErrors(prev => ({ ...prev, pincode: msg }));
+      return;
+    }
+
+    const controller = new AbortController();
+    lookupAbortRef.current = controller;
+    setIsLookingUpPincode(true);
+    setPincodeStatus(null);
+
+    try {
+      const res = await fetch(`/api/pincode/${pin}`, {
+        signal: controller.signal
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (controller.signal.aborted) return;
+
+      if (!res.ok) {
+        const msg = data.error || 'PIN code not found or unavailable.';
+        setPincodeStatus({
+          type: res.status === 404 || res.status === 400 ? 'error' : 'unavailable',
+          message: msg
+        });
+        if (res.status === 404 || res.status === 400) {
+          setErrors(prev => ({ ...prev, pincode: msg }));
+        }
+        return;
+      }
+
+      setCustomerDetails(prev => ({
+        ...prev,
+        city: data.city || prev.city,
+        state: data.state || prev.state
+      }));
+      setErrors(prev => ({
+        ...prev,
+        pincode: '',
+        city: '',
+        state: ''
+      }));
+      setPincodeStatus({
+        type: 'success',
+        message: `Auto-filled: ${data.city}, ${data.state} (editable)`
+      });
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      setPincodeStatus({
+        type: 'unavailable',
+        message: 'Unable to fetch PIN code details right now. Please enter City and State manually.'
+      });
+    } finally {
+      if (!controller.signal.aborted) {
+        setIsLookingUpPincode(false);
+      }
+    }
+  };
+
+  const handlePincodeChange = (rawVal) => {
+    hasUserEditedRef.current = true;
+    const digitsOnly = rawVal.replace(/\D/g, '').slice(0, 6);
+    setCustomerDetails(prev => ({ ...prev, pincode: digitsOnly }));
+
+    if (errors.pincode) {
+      setErrors(prev => ({ ...prev, pincode: '' }));
+    }
+
+    if (digitsOnly.length < 6) {
+      if (lookupAbortRef.current) lookupAbortRef.current.abort();
+      setIsLookingUpPincode(false);
+      setPincodeStatus(null);
+      return;
+    }
+
+    lookupPincode(digitsOnly);
+  };
+
   const validateForm = () => {
     const errs = {};
-    if (!customerDetails.name.trim()) errs.name = 'Full name is required';
-    if (!customerDetails.phone.trim() || customerDetails.phone.replace(/[^0-9]/g, '').length < 10) {
-      errs.phone = 'Valid 10-digit phone number is required';
+    const cleanPhone = customerDetails.phone.replace(/[^0-9]/g, '');
+
+    if (!customerDetails.name.trim()) {
+      errs.name = 'Full name is required';
     }
-    if (!customerDetails.address.trim()) errs.address = 'Delivery address is required';
-    if (!customerDetails.city.trim()) errs.city = 'City is required';
-    if (!customerDetails.state.trim()) errs.state = 'State is required';
-    if (!customerDetails.pincode.trim() || customerDetails.pincode.length < 6) {
-      errs.pincode = 'Valid 6-digit PIN code is required';
+    if (!cleanPhone || cleanPhone.length < 10) {
+      errs.phone = 'Valid 10-digit mobile number is required';
     }
+    if (customerDetails.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerDetails.email.trim())) {
+      errs.email = 'Please enter a valid email address';
+    }
+    if (!customerDetails.houseFlat.trim()) {
+      errs.houseFlat = 'House / Flat number is required';
+    }
+    if (!customerDetails.streetArea.trim()) {
+      errs.streetArea = 'Street / Area is required';
+    }
+    if (!/^[1-9][0-9]{5}$/.test(customerDetails.pincode.trim())) {
+      errs.pincode = 'Valid 6-digit Indian PIN code is required';
+    } else if (pincodeStatus?.type === 'error') {
+      errs.pincode = pincodeStatus.message;
+    }
+    if (!customerDetails.city.trim()) {
+      errs.city = 'City is required';
+    }
+    if (!customerDetails.state.trim()) {
+      errs.state = 'State is required';
+    }
+
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
 
+  const combinedAddress = [
+    customerDetails.houseFlat.trim(),
+    customerDetails.streetArea.trim(),
+    customerDetails.landmark.trim() ? `Near ${customerDetails.landmark.trim()}` : ''
+  ]
+    .filter(Boolean)
+    .join(', ');
+
   const previewMessage = whatsappService.generateOrderMessage({
     cartItems,
-    customerDetails,
+    customerDetails: {
+      ...customerDetails,
+      address: combinedAddress
+    },
     totals
   });
 
@@ -76,19 +233,22 @@ export const Checkout = () => {
     e.preventDefault();
     if (!validateForm()) return;
 
-    // Save & persist customer details to localStorage (posterizedCustomer)
     const customerToSave = {
       name: customerDetails.name.trim(),
       phone: customerDetails.phone.trim(),
-      address: customerDetails.address.trim(),
-      city: customerDetails.city.trim(),
-      state: customerDetails.state.trim(),
+      email: customerDetails.email.trim(),
+      houseFlat: customerDetails.houseFlat.trim(),
+      streetArea: customerDetails.streetArea.trim(),
+      landmark: customerDetails.landmark.trim(),
+      address: combinedAddress,
       pincode: customerDetails.pincode.trim(),
-      email: (customerDetails.email || '').trim()
+      city: customerDetails.city.trim(),
+      state: customerDetails.state.trim()
     };
+
+    // Persist customer details for this guest session & MongoDB only after explicit submission
     updateCustomer(customerToSave);
 
-    // Create a local order request record with honest status
     const orderId = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
     addOrder({
       orderId,
@@ -109,7 +269,7 @@ export const Checkout = () => {
     whatsappService.openWhatsApp(previewMessage);
     setOrderSentNotice(true);
 
-    // Record order in backend database for the Admin Orders workflow
+    // Record order in backend MongoDB database for Admin Orders workflow
     try {
       fetch('/api/orders', {
         method: 'POST',
@@ -119,7 +279,7 @@ export const Checkout = () => {
           orderId,
           customerDetails: {
             ...customerToSave,
-            notes: (customerDetails.notes || '').trim()
+            notes: customerDetails.notes.trim()
           },
           items: cartItems,
           totals,
@@ -149,7 +309,7 @@ export const Checkout = () => {
         </Link>
         <h1 className="checkout-title">Order on WhatsApp</h1>
         <p className="checkout-sub">
-          Verify your order & address details below. We'll generate your pre-formatted order message and open WhatsApp for instant fulfillment.
+          Verify your order &amp; delivery details below. We'll generate your pre-formatted order message and open WhatsApp for instant fulfillment.
         </p>
       </div>
 
@@ -227,101 +387,154 @@ export const Checkout = () => {
 
         {/* Right Column: Customer Details Form */}
         <div className="checkout-form-column">
-          <form className="checkout-panel-card" onSubmit={handleSendWhatsAppOrder}>
-            <h3 className="panel-title">Delivery & Customer Details</h3>
+          <form className="checkout-panel-card" onSubmit={handleSendWhatsAppOrder} noValidate>
+            <h3 className="panel-title">Delivery &amp; Customer Details</h3>
 
             <div className="form-fields-grid">
               <div className="form-field">
-                <label className="field-label">Full Name *</label>
+                <label htmlFor="co-name" className="field-label">Full Name *</label>
                 <input
+                  id="co-name"
                   type="text"
-                  placeholder="e.g. Kavya Sharma"
+                  placeholder="Enter your full name"
                   value={customerDetails.name}
-                  onChange={(e) => setCustomerDetails({ ...customerDetails, name: e.target.value })}
+                  onChange={(e) => updateField('name', e.target.value)}
                   className={`field-input ${errors.name ? 'error' : ''}`}
                 />
                 {errors.name && <span className="field-error-text">{errors.name}</span>}
               </div>
 
               <div className="form-field">
-                <label className="field-label">WhatsApp Phone Number *</label>
+                <label htmlFor="co-phone" className="field-label">Mobile Number *</label>
                 <input
+                  id="co-phone"
                   type="tel"
-                  placeholder="e.g. 9876543210"
+                  placeholder="10-digit WhatsApp number"
                   value={customerDetails.phone}
-                  onChange={(e) => setCustomerDetails({ ...customerDetails, phone: e.target.value })}
+                  onChange={(e) => updateField('phone', e.target.value)}
                   className={`field-input ${errors.phone ? 'error' : ''}`}
                 />
                 {errors.phone && <span className="field-error-text">{errors.phone}</span>}
               </div>
 
               <div className="form-field full-width">
-                <label className="field-label">Delivery Street Address *</label>
-                <textarea
-                  placeholder="House / Flat No., Apartment / Street, Landmark"
-                  value={customerDetails.address}
-                  onChange={(e) => setCustomerDetails({ ...customerDetails, address: e.target.value })}
-                  rows={2}
-                  className={`field-input ${errors.address ? 'error' : ''}`}
+                <label htmlFor="co-email" className="field-label">Email (Optional)</label>
+                <input
+                  id="co-email"
+                  type="email"
+                  placeholder="Enter email address (optional)"
+                  value={customerDetails.email}
+                  onChange={(e) => updateField('email', e.target.value)}
+                  className={`field-input ${errors.email ? 'error' : ''}`}
                 />
-                {errors.address && <span className="field-error-text">{errors.address}</span>}
+                {errors.email && <span className="field-error-text">{errors.email}</span>}
               </div>
 
               <div className="form-field">
-                <label className="field-label">City *</label>
+                <label htmlFor="co-house" className="field-label">House / Flat Number *</label>
                 <input
+                  id="co-house"
                   type="text"
-                  placeholder="e.g. Bengaluru"
+                  placeholder="e.g. Flat 402, Sai Residency"
+                  value={customerDetails.houseFlat}
+                  onChange={(e) => updateField('houseFlat', e.target.value)}
+                  className={`field-input ${errors.houseFlat ? 'error' : ''}`}
+                />
+                {errors.houseFlat && <span className="field-error-text">{errors.houseFlat}</span>}
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="co-street" className="field-label">Street / Area *</label>
+                <input
+                  id="co-street"
+                  type="text"
+                  placeholder="e.g. 100 Feet Road, Indiranagar"
+                  value={customerDetails.streetArea}
+                  onChange={(e) => updateField('streetArea', e.target.value)}
+                  className={`field-input ${errors.streetArea ? 'error' : ''}`}
+                />
+                {errors.streetArea && <span className="field-error-text">{errors.streetArea}</span>}
+              </div>
+
+              <div className="form-field full-width">
+                <label htmlFor="co-landmark" className="field-label">Landmark (Optional)</label>
+                <input
+                  id="co-landmark"
+                  type="text"
+                  placeholder="Near metro station, park, or school (optional)"
+                  value={customerDetails.landmark}
+                  onChange={(e) => updateField('landmark', e.target.value)}
+                  className="field-input"
+                />
+              </div>
+
+              {/* PIN Code MUST be placed BEFORE City and State for auto-fill */}
+              <div className="form-field full-width">
+                <label htmlFor="co-pincode" className="field-label">PIN Code *</label>
+                <div className="pincode-input-row">
+                  <input
+                    id="co-pincode"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="Enter 6-digit Indian PIN code (e.g. 560038)"
+                    maxLength={6}
+                    value={customerDetails.pincode}
+                    onChange={(e) => handlePincodeChange(e.target.value)}
+                    className={`field-input ${errors.pincode ? 'error' : ''}`}
+                  />
+                  {isLookingUpPincode && (
+                    <span className="pincode-loading-pill">
+                      <Loader2 size={13} className="pincode-spin" />
+                      <span>Fetching location...</span>
+                    </span>
+                  )}
+                </div>
+                {errors.pincode && <span className="field-error-text">{errors.pincode}</span>}
+                {!errors.pincode && pincodeStatus?.type === 'success' && (
+                  <span className="pincode-status-success">
+                    <MapPin size={12} />
+                    <span>{pincodeStatus.message}</span>
+                  </span>
+                )}
+                {!errors.pincode && pincodeStatus?.type === 'unavailable' && (
+                  <span className="pincode-status-warn">{pincodeStatus.message}</span>
+                )}
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="co-city" className="field-label">City *</label>
+                <input
+                  id="co-city"
+                  type="text"
+                  placeholder="Auto-filled from PIN code"
                   value={customerDetails.city}
-                  onChange={(e) => setCustomerDetails({ ...customerDetails, city: e.target.value })}
+                  onChange={(e) => updateField('city', e.target.value)}
                   className={`field-input ${errors.city ? 'error' : ''}`}
                 />
                 {errors.city && <span className="field-error-text">{errors.city}</span>}
               </div>
 
               <div className="form-field">
-                <label className="field-label">State *</label>
+                <label htmlFor="co-state" className="field-label">State *</label>
                 <input
+                  id="co-state"
                   type="text"
-                  placeholder="e.g. Karnataka"
+                  placeholder="Auto-filled from PIN code"
                   value={customerDetails.state}
-                  onChange={(e) => setCustomerDetails({ ...customerDetails, state: e.target.value })}
+                  onChange={(e) => updateField('state', e.target.value)}
                   className={`field-input ${errors.state ? 'error' : ''}`}
                 />
                 {errors.state && <span className="field-error-text">{errors.state}</span>}
               </div>
 
-              <div className="form-field">
-                <label className="field-label">PIN Code *</label>
-                <input
-                  type="text"
-                  placeholder="e.g. 560038"
-                  maxLength={6}
-                  value={customerDetails.pincode}
-                  onChange={(e) => setCustomerDetails({ ...customerDetails, pincode: e.target.value })}
-                  className={`field-input ${errors.pincode ? 'error' : ''}`}
-                />
-                {errors.pincode && <span className="field-error-text">{errors.pincode}</span>}
-              </div>
-
-              <div className="form-field">
-                <label className="field-label">Email Address (Optional)</label>
-                <input
-                  type="email"
-                  placeholder="e.g. kavya@example.com"
-                  value={customerDetails.email}
-                  onChange={(e) => setCustomerDetails({ ...customerDetails, email: e.target.value })}
-                  className="field-input"
-                />
-              </div>
-
               <div className="form-field full-width">
-                <label className="field-label">Order Notes (Optional)</label>
+                <label htmlFor="co-notes" className="field-label">Order Notes (Optional)</label>
                 <input
+                  id="co-notes"
                   type="text"
                   placeholder="Special instructions or gift note..."
                   value={customerDetails.notes}
-                  onChange={(e) => setCustomerDetails({ ...customerDetails, notes: e.target.value })}
+                  onChange={(e) => updateField('notes', e.target.value)}
                   className="field-input"
                 />
               </div>
@@ -339,7 +552,7 @@ export const Checkout = () => {
             <div className="checkout-disclaimer">
               <ShieldCheck size={16} />
               <p>
-                <strong>No payment is taken on this website.</strong> Your order message will open directly in WhatsApp to chat with our verified print desk. You confirm payment & final delivery arrangements with the seller.
+                <strong>No payment is taken on this website.</strong> Your order message will open directly in WhatsApp to chat with our verified print desk. You confirm payment &amp; final delivery arrangements with the seller.
               </p>
             </div>
           </form>

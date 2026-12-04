@@ -238,13 +238,16 @@ router.get('/customer/details', async (req, res, next) => {
       return res.json({ found: false, customer: null, addresses: [], customDesigns: [] });
     }
 
-    const hasProfile = Boolean(doc.name || doc.phone || doc.address || doc.email);
+    const hasProfile = Boolean(doc.name || doc.phone || doc.address || doc.houseFlat || doc.streetArea || doc.email);
     return res.json({
       found: true,
       customer: hasProfile
         ? {
             name: doc.name || '',
             phone: doc.phone || '',
+            houseFlat: doc.houseFlat || '',
+            streetArea: doc.streetArea || '',
+            landmark: doc.landmark || '',
             address: doc.address || '',
             city: doc.city || '',
             state: doc.state || '',
@@ -291,6 +294,9 @@ router.put('/customer/details', async (req, res, next) => {
       if (cust === null) {
         updateFields.name = '';
         updateFields.phone = '';
+        updateFields.houseFlat = '';
+        updateFields.streetArea = '';
+        updateFields.landmark = '';
         updateFields.address = '';
         updateFields.city = '';
         updateFields.state = '';
@@ -299,9 +305,18 @@ router.put('/customer/details', async (req, res, next) => {
           updateFields.email = '';
         }
       } else if (typeof cust === 'object') {
+        const houseFlat = String(cust.houseFlat || '').trim().slice(0, 140);
+        const streetArea = String(cust.streetArea || '').trim().slice(0, 200);
+        const landmark = String(cust.landmark || '').trim().slice(0, 140);
+        const rawAddress = String(cust.address || '').trim().slice(0, 300);
+        const combinedAddress = rawAddress || [houseFlat, streetArea, landmark ? `Near ${landmark}` : ''].filter(Boolean).join(', ');
+
         updateFields.name = String(cust.name || '').trim().slice(0, 120);
         updateFields.phone = String(cust.phone || '').trim().slice(0, 30);
-        updateFields.address = String(cust.address || '').trim().slice(0, 300);
+        updateFields.houseFlat = houseFlat;
+        updateFields.streetArea = streetArea;
+        updateFields.landmark = landmark;
+        updateFields.address = combinedAddress;
         updateFields.city = String(cust.city || '').trim().slice(0, 80);
         updateFields.state = String(cust.state || '').trim().slice(0, 80);
         updateFields.pincode = String(cust.pincode || '').trim().slice(0, 16);
@@ -328,6 +343,9 @@ router.put('/customer/details', async (req, res, next) => {
         phone: updateFields.phone || '',
         email: updateFields.email || '',
         ...(updateFields.emailLower ? { emailLower: updateFields.emailLower } : {}),
+        houseFlat: updateFields.houseFlat || '',
+        streetArea: updateFields.streetArea || '',
+        landmark: updateFields.landmark || '',
         address: updateFields.address || '',
         city: updateFields.city || '',
         state: updateFields.state || '',
@@ -351,6 +369,9 @@ router.put('/customer/details', async (req, res, next) => {
       customer: {
         name: updated.name || '',
         phone: updated.phone || '',
+        houseFlat: updated.houseFlat || '',
+        streetArea: updated.streetArea || '',
+        landmark: updated.landmark || '',
         address: updated.address || '',
         city: updated.city || '',
         state: updated.state || '',
@@ -712,6 +733,151 @@ router.post('/wishlist/toggle', async (req, res, next) => {
   }
 });
 
+// ==================== GUEST/CUSTOMER CART PERSISTENCE (MONGODB) ====================
+
+router.get('/cart', async (req, res, next) => {
+  try {
+    const { db } = await connectToDatabase();
+    const c = getCollections(db);
+    const sessionInfo = await resolveOptionalCustomerSession(req, c);
+    const visitorId = sanitizeVisitorId(req.query.visitorId);
+
+    let doc = null;
+    if (sessionInfo) {
+      doc = await c.carts.findOne({ customerId: String(sessionInfo.customer._id) });
+    }
+    if (!doc && visitorId) {
+      doc = await c.carts.findOne({ visitorId });
+    }
+
+    if (!doc) {
+      return res.json({ found: false, items: [] });
+    }
+
+    return res.json({
+      found: true,
+      items: Array.isArray(doc.items) ? doc.items : []
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/cart', async (req, res, next) => {
+  try {
+    const { db } = await connectToDatabase();
+    const c = getCollections(db);
+    const sessionInfo = await resolveOptionalCustomerSession(req, c);
+    const visitorId = sanitizeVisitorId(req.body?.visitorId);
+
+    if (!sessionInfo && !visitorId) {
+      return res.status(400).json({ error: 'visitorId or customer session required.' });
+    }
+
+    const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    const items = rawItems.slice(0, 100).map(item => ({
+      id: String(item.id || ''),
+      cartItemId: String(item.cartItemId || ''),
+      title: String(item.title || '').slice(0, 160),
+      price: Number(item.price) || 0,
+      quantity: Math.max(1, Number(item.quantity) || 1),
+      selectedSize: String(item.selectedSize || 'Standard').slice(0, 80),
+      image: String(item.image || '').startsWith('data:image/')
+        ? ''
+        : String(item.image || '').slice(0, 1000),
+      category: String(item.category || '').slice(0, 60),
+      productType: String(item.productType || '').slice(0, 80),
+      isCustom: Boolean(item.isCustom),
+      customText: String(item.customText || '').slice(0, 200),
+      customDesign: String(item.customDesign || '').slice(0, 100),
+      customInstructions: String(item.customInstructions || '').slice(0, 300),
+      uploadedFileName: String(item.uploadedFileName || '').slice(0, 120),
+      addedAt: String(item.addedAt || new Date().toISOString())
+    }));
+
+    const nowIso = new Date().toISOString();
+    const filter = sessionInfo ? { customerId: String(sessionInfo.customer._id) } : { visitorId };
+    await c.carts.updateOne(
+      filter,
+      {
+        $set: {
+          ...(visitorId ? { visitorId } : {}),
+          ...(sessionInfo ? { customerId: String(sessionInfo.customer._id) } : {}),
+          items,
+          updatedAt: nowIso
+        },
+        $setOnInsert: { createdAt: nowIso }
+      },
+      { upsert: true }
+    );
+
+    return res.json({ saved: true, items });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ==================== INDIAN PIN CODE AUTOFILL LOOKUP ====================
+
+router.get('/pincode/:pincode', async (req, res) => {
+  const pincode = String(req.params.pincode || '').trim();
+  if (!/^[1-9][0-9]{5}$/.test(pincode)) {
+    return res.status(400).json({
+      error: 'Please enter a valid 6-digit Indian PIN code (cannot start with 0).'
+    });
+  }
+
+  try {
+    const upstream = await fetch(`https://api.postalpincode.in/pincode/${pincode}`, {
+      signal: AbortSignal.timeout(6000),
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'PosterizedStickers/1.0'
+      }
+    });
+
+    if (!upstream.ok) {
+      return res.status(502).json({
+        error: 'PIN code lookup service is temporarily unavailable. Please enter City and State manually.'
+      });
+    }
+
+    const payload = await upstream.json();
+    const entry = Array.isArray(payload) ? payload[0] : null;
+    const postOffice =
+      entry?.Status === 'Success' && Array.isArray(entry.PostOffice) && entry.PostOffice.length > 0
+        ? entry.PostOffice[0]
+        : null;
+
+    if (!postOffice) {
+      return res.status(404).json({
+        error: `PIN code ${pincode} was not found. Please check the PIN code or enter City and State manually.`
+      });
+    }
+
+    const city = String(postOffice.District || postOffice.Block || postOffice.Division || '').trim();
+    const state = String(postOffice.State || '').trim();
+
+    if (!city || !state) {
+      return res.status(404).json({
+        error: `Location details for PIN code ${pincode} are unavailable. Please enter City and State manually.`
+      });
+    }
+
+    return res.json({
+      pincode,
+      city,
+      state,
+      district: String(postOffice.District || '').trim(),
+      postOfficeName: String(postOffice.Name || '').trim()
+    });
+  } catch {
+    return res.status(502).json({
+      error: 'Unable to verify PIN code right now. Please enter City and State manually.'
+    });
+  }
+});
+
 // ==================== CUSTOMER UPLOADED IMAGES ====================
 
 // POST /api/customer-images - saves customer uploaded image directly to MongoDB
@@ -950,7 +1116,11 @@ router.post('/orders', async (req, res, next) => {
 
     const customerName = String(customerDetails.name || '').trim();
     const phone = String(customerDetails.phone || '').trim();
-    const address = String(customerDetails.address || '').trim();
+    const houseFlat = String(customerDetails.houseFlat || '').trim();
+    const streetArea = String(customerDetails.streetArea || '').trim();
+    const landmark = String(customerDetails.landmark || '').trim();
+    const rawAddress = String(customerDetails.address || '').trim();
+    const address = rawAddress || [houseFlat, streetArea, landmark ? `Near ${landmark}` : ''].filter(Boolean).join(', ');
     const city = String(customerDetails.city || '').trim();
     const state = String(customerDetails.state || '').trim();
     const pincode = String(customerDetails.pincode || '').trim();
@@ -1085,6 +1255,9 @@ router.post('/orders', async (req, res, next) => {
       customerName,
       phone,
       email,
+      houseFlat,
+      streetArea,
+      landmark,
       address,
       city,
       state,
@@ -1115,6 +1288,9 @@ router.post('/orders', async (req, res, next) => {
             name: customerName,
             phone,
             email,
+            houseFlat,
+            streetArea,
+            landmark,
             address,
             city,
             state,
@@ -1129,6 +1305,9 @@ router.post('/orders', async (req, res, next) => {
                 isDefault: true,
                 fullName: customerName,
                 phone,
+                houseFlat,
+                streetArea,
+                landmark,
                 addressLine: address,
                 city,
                 state,

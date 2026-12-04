@@ -38,17 +38,15 @@ export const Profile = () => {
 
   // Keep form synchronized when saved customer changes
   useEffect(() => {
-    if (customer) {
-      setFormData({
-        name: customer.name || '',
-        phone: customer.phone || '',
-        address: customer.address || '',
-        city: customer.city || '',
-        state: customer.state || '',
-        pincode: customer.pincode || '',
-        email: customer.email || ''
-      });
-    }
+    setFormData({
+      name: customer?.name || '',
+      phone: customer?.phone || '',
+      address: customer?.address || '',
+      city: customer?.city || '',
+      state: customer?.state || '',
+      pincode: customer?.pincode || '',
+      email: customer?.email || ''
+    });
   }, [customer]);
 
   const handleSaveProfile = (e) => {

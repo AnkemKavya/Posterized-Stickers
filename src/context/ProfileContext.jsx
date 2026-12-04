@@ -16,24 +16,24 @@ function syncDetailsToMongo(payload) {
 }
 
 export const ProfileProvider = ({ children }) => {
-  // Customer details loaded safely from localStorage (posterizedCustomer)
+  // Always start empty for a new guest; scoped per guest visitor ID
   const [customer, setCustomer] = useState(() => {
     return storageService.getCustomer();
   });
 
-  // Orders placed (Pending WhatsApp confirmation)
   const [orders, setOrders] = useState(() => {
-    return storageService.get(StorageKeys.ORDERS, []);
+    const stored = storageService.get(StorageKeys.ORDERS, []);
+    return Array.isArray(stored) ? stored : [];
   });
 
-  // Saved Addresses
   const [addresses, setAddresses] = useState(() => {
-    return storageService.get(StorageKeys.ADDRESSES, []);
+    const stored = storageService.get(StorageKeys.ADDRESSES, []);
+    return Array.isArray(stored) ? stored : [];
   });
 
-  // Custom designs saved by user
   const [customDesigns, setCustomDesigns] = useState(() => {
-    return storageService.get(StorageKeys.CUSTOM_DESIGNS, []);
+    const stored = storageService.get(StorageKeys.CUSTOM_DESIGNS, []);
+    return Array.isArray(stored) ? stored : [];
   });
 
   const hasHydratedMongoRef = useRef(false);
@@ -50,7 +50,7 @@ export const ProfileProvider = ({ children }) => {
     storageService.set(StorageKeys.CUSTOM_DESIGNS, customDesigns);
   }, [customDesigns]);
 
-  // Hydrate or sync customer user details directly with MongoDB
+  // Hydrate previously saved details for THIS guest/user only (never write empty profile on mount)
   useEffect(() => {
     if (hasHydratedMongoRef.current) return;
     hasHydratedMongoRef.current = true;
@@ -62,31 +62,23 @@ export const ProfileProvider = ({ children }) => {
     })
       .then(res => (res.ok ? res.json() : null))
       .then(data => {
-        if (!data) return;
-        if (data.found) {
-          if (data.customer) {
-            storageService.saveCustomer(data.customer);
-            setCustomer(data.customer);
-          }
-          if (Array.isArray(data.addresses) && data.addresses.length > 0) {
-            setAddresses(data.addresses);
-          }
-          if (Array.isArray(data.customDesigns) && data.customDesigns.length > 0) {
-            setCustomDesigns(data.customDesigns);
-          }
-        } else if (customer || addresses.length > 0 || customDesigns.length > 0) {
-          syncDetailsToMongo({
-            customer: customer || undefined,
-            addresses,
-            customDesigns
-          });
+        if (!data?.found) return;
+        if (data.customer) {
+          const saved = storageService.saveCustomer(data.customer);
+          setCustomer(saved);
+        }
+        if (Array.isArray(data.addresses) && data.addresses.length > 0) {
+          setAddresses(data.addresses);
+        }
+        if (Array.isArray(data.customDesigns) && data.customDesigns.length > 0) {
+          setCustomDesigns(data.customDesigns);
         }
       })
       .catch(() => {});
   }, []);
 
   /**
-   * Updates or saves customer details to localStorage (posterizedCustomer) & MongoDB
+   * Updates or saves customer details to guest-scoped localStorage & MongoDB
    */
   const updateCustomer = (updatedData) => {
     const merged = customer ? { ...customer, ...updatedData } : { ...updatedData };
@@ -95,18 +87,22 @@ export const ProfileProvider = ({ children }) => {
       setCustomer(saved);
 
       let nextAddresses = addresses;
-      if (saved.address) {
+      if (saved.address || saved.houseFlat || saved.streetArea) {
+        const addrLine = saved.address || [saved.houseFlat, saved.streetArea].filter(Boolean).join(', ');
         const exists = addresses.some(
-          a => a.addressLine === saved.address && a.pincode === saved.pincode
+          a => a.addressLine === addrLine && a.pincode === saved.pincode
         );
-        if (!exists) {
+        if (!exists && addrLine) {
           nextAddresses = [
             {
               id: `addr-${Date.now()}`,
               isDefault: addresses.length === 0,
               fullName: saved.name || '',
               phone: saved.phone || '',
-              addressLine: saved.address,
+              houseFlat: saved.houseFlat || '',
+              streetArea: saved.streetArea || '',
+              landmark: saved.landmark || '',
+              addressLine: addrLine,
               city: saved.city || '',
               state: saved.state || '',
               pincode: saved.pincode || ''
@@ -131,7 +127,6 @@ export const ProfileProvider = ({ children }) => {
     syncDetailsToMongo({ customer: null });
   };
 
-  // Backwards-compatible profile object
   const profile = customer || {
     name: '',
     email: '',

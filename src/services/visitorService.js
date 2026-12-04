@@ -1,5 +1,5 @@
-const VISITOR_STORAGE_KEY = 'ps_visitor_id_v1';
-const SESSION_STORAGE_KEY = 'ps_session_id_v1';
+const VISITOR_STORAGE_KEY = 'ps_visitor_id_v2';
+const SESSION_STORAGE_KEY = 'ps_session_id_v2';
 
 let lastTrackedPath = '';
 let lastTrackedAt = 0;

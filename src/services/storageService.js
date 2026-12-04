@@ -1,36 +1,54 @@
-/**
- * LocalStorage Service with safe fallbacks and JSON parsing.
- */
+import { getVisitorId } from './visitorService';
 
+/**
+ * LocalStorage Service scoped per guest visitor ID with safe fallbacks and JSON parsing.
+ */
 export const StorageKeys = {
-  CART: 'posterized_cart_v1',
-  WISHLIST: 'posterized_wishlist_v1',
-  RECENTLY_VIEWED: 'posterized_recent_v1',
-  USER_PROFILE: 'posterized_profile_v1',
-  CUSTOMER: 'posterizedCustomer',
-  ORDERS: 'posterized_orders_v1',
-  ADDRESSES: 'posterized_addresses_v1',
-  CUSTOM_DESIGNS: 'posterized_custom_designs_v1',
+  CART: 'posterized_cart_v2',
+  WISHLIST: 'posterized_wishlist_v2',
+  RECENTLY_VIEWED: 'posterized_recent_v2',
+  USER_PROFILE: 'posterized_profile_v2',
+  CUSTOMER: 'posterized_customer_v2',
+  ORDERS: 'posterized_orders_v2',
+  ADDRESSES: 'posterized_addresses_v2',
+  CUSTOM_DESIGNS: 'posterized_custom_designs_v2',
   SETTINGS: 'posterized_settings_v1',
   THEME: 'posterized_theme_v1'
 };
+
+const GLOBAL_KEYS = new Set([StorageKeys.SETTINGS, StorageKeys.THEME]);
+
+function resolveStorageKey(key) {
+  if (GLOBAL_KEYS.has(key)) return key;
+  const visitorId = getVisitorId();
+  return `${key}:${visitorId}`;
+}
 
 export const normalizeCustomerData = (data) => {
   if (!data || typeof data !== 'object') return null;
   const name = typeof data.name === 'string' ? data.name.trim() : '';
   const phone = typeof data.phone === 'string' ? data.phone.trim() : '';
-  const address = typeof data.address === 'string' ? data.address.trim() : '';
+  const houseFlat = typeof data.houseFlat === 'string' ? data.houseFlat.trim() : '';
+  const streetArea = typeof data.streetArea === 'string' ? data.streetArea.trim() : '';
+  const landmark = typeof data.landmark === 'string' ? data.landmark.trim() : '';
+  const rawAddress = typeof data.address === 'string' ? data.address.trim() : '';
+  const address =
+    rawAddress ||
+    [houseFlat, streetArea, landmark ? `Near ${landmark}` : ''].filter(Boolean).join(', ');
   const city = typeof data.city === 'string' ? data.city.trim() : '';
   const state = typeof data.state === 'string' ? data.state.trim() : '';
   const pincode = typeof data.pincode === 'string' ? data.pincode.trim() : '';
   const email = typeof data.email === 'string' ? data.email.trim() : '';
 
-  // Return null if neither name nor phone is provided
-  if (!name && !phone) return null;
+  // Return null if no identifying customer detail was provided
+  if (!name && !phone && !address && !houseFlat && !streetArea && !email) return null;
 
   return {
     name,
     phone,
+    houseFlat,
+    streetArea,
+    landmark,
     address,
     city,
     state,
@@ -42,7 +60,8 @@ export const normalizeCustomerData = (data) => {
 export const storageService = {
   get(key, defaultValue = null) {
     try {
-      const item = localStorage.getItem(key);
+      const scopedKey = resolveStorageKey(key);
+      const item = localStorage.getItem(scopedKey);
       if (!item) return defaultValue;
       return JSON.parse(item);
     } catch (e) {
@@ -53,7 +72,8 @@ export const storageService = {
 
   set(key, value) {
     try {
-      localStorage.setItem(key, JSON.stringify(value));
+      const scopedKey = resolveStorageKey(key);
+      localStorage.setItem(scopedKey, JSON.stringify(value));
     } catch (e) {
       console.warn(`Error writing LocalStorage key "${key}":`, e);
     }
@@ -61,7 +81,8 @@ export const storageService = {
 
   remove(key) {
     try {
-      localStorage.removeItem(key);
+      const scopedKey = resolveStorageKey(key);
+      localStorage.removeItem(scopedKey);
     } catch (e) {
       console.warn(`Error removing LocalStorage key "${key}":`, e);
     }
@@ -69,7 +90,8 @@ export const storageService = {
 
   getCustomer() {
     try {
-      const item = localStorage.getItem(StorageKeys.CUSTOMER);
+      const scopedKey = resolveStorageKey(StorageKeys.CUSTOMER);
+      const item = localStorage.getItem(scopedKey);
       if (!item) return null;
       const parsed = JSON.parse(item);
       return normalizeCustomerData(parsed);
@@ -83,7 +105,8 @@ export const storageService = {
     try {
       const normalized = normalizeCustomerData(customerData);
       if (!normalized) return null;
-      localStorage.setItem(StorageKeys.CUSTOMER, JSON.stringify(normalized));
+      const scopedKey = resolveStorageKey(StorageKeys.CUSTOMER);
+      localStorage.setItem(scopedKey, JSON.stringify(normalized));
       return normalized;
     } catch (e) {
       console.warn('Error saving customer to localStorage:', e);
@@ -93,7 +116,8 @@ export const storageService = {
 
   clearCustomer() {
     try {
-      localStorage.removeItem(StorageKeys.CUSTOMER);
+      const scopedKey = resolveStorageKey(StorageKeys.CUSTOMER);
+      localStorage.removeItem(scopedKey);
     } catch (e) {
       console.warn('Error clearing customer from localStorage:', e);
     }
@@ -101,12 +125,23 @@ export const storageService = {
 
   clearDemoData() {
     try {
-      Object.values(StorageKeys).forEach(key => {
-        localStorage.removeItem(key);
-      });
+      const keysToRemove = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith('posterized') || k === 'ps_visitor_id_v1' || k === 'ps_visitor_id_v2')) {
+          keysToRemove.push(k);
+        }
+      }
+      keysToRemove.forEach(k => localStorage.removeItem(k));
+      try {
+        sessionStorage.removeItem('ps_session_id_v1');
+        sessionStorage.removeItem('ps_session_id_v2');
+      } catch {
+        // Ignore sessionStorage errors
+      }
       return true;
     } catch (e) {
-      console.error('Error clearing demo shopping data:', e);
+      console.error('Error clearing shopping data:', e);
       return false;
     }
   }

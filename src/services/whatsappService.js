@@ -8,7 +8,7 @@ export const whatsappService = {
   /**
    * Generates formatted text message for placing an order with full cart and customer details
    */
-  generateOrderMessage({ cartItems, customerDetails, totals }) {
+  generateOrderMessage({ cartItems, customerDetails = {}, totals }) {
     const lines = [];
 
     lines.push('Hi! I would like to place an order from POSTERIZED STICKERS.\n');
@@ -38,16 +38,29 @@ export const whatsappService = {
     lines.push(`Grand Total: ${formatPrice(totals.total)}`);
     lines.push('--------------------------------\n');
 
+    const houseFlat = (customerDetails.houseFlat || '').trim();
+    const streetArea = (customerDetails.streetArea || '').trim();
+    const landmark = (customerDetails.landmark || '').trim();
+    const fallbackAddress = (customerDetails.address || '').trim();
+
     lines.push('👤 CUSTOMER DETAILS:');
-    lines.push(`Name: ${customerDetails.name || 'Not provided'}`);
-    lines.push(`Phone: ${customerDetails.phone || 'Not provided'}`);
-    lines.push(`Address: ${customerDetails.address || 'Not provided'}`);
-    lines.push(`City: ${customerDetails.city || 'Not provided'}`);
-    lines.push(`State: ${customerDetails.state || 'Not provided'}`);
-    lines.push(`PIN Code: ${customerDetails.pincode || 'Not provided'}`);
+    lines.push(`Name: ${(customerDetails.name || '').trim() || 'Not provided'}`);
+    lines.push(`Mobile: ${(customerDetails.phone || '').trim() || 'Not provided'}`);
     if (customerDetails.email && customerDetails.email.trim()) {
       lines.push(`Email: ${customerDetails.email.trim()}`);
     }
+
+    if (houseFlat || streetArea) {
+      if (houseFlat) lines.push(`House/Flat No.: ${houseFlat}`);
+      if (streetArea) lines.push(`Street/Area: ${streetArea}`);
+      if (landmark) lines.push(`Landmark: ${landmark}`);
+    } else {
+      lines.push(`Address: ${fallbackAddress || 'Not provided'}`);
+    }
+
+    lines.push(`PIN Code: ${(customerDetails.pincode || '').trim() || 'Not provided'}`);
+    lines.push(`City: ${(customerDetails.city || '').trim() || 'Not provided'}`);
+    lines.push(`State: ${(customerDetails.state || '').trim() || 'Not provided'}`);
 
     if (customerDetails.notes && customerDetails.notes.trim()) {
       lines.push(`\nOrder Notes: ${customerDetails.notes.trim()}`);

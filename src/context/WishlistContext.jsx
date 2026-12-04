@@ -5,19 +5,21 @@ import { getVisitorId } from '../services/visitorService';
 const WishlistContext = createContext(null);
 
 export const WishlistProvider = ({ children }) => {
+  // Always start empty for a completely new user/guest
   const [wishlistIds, setWishlistIds] = useState(() => {
-    return storageService.get(StorageKeys.WISHLIST, ['trending-1', 'bestseller-3']);
+    const stored = storageService.get(StorageKeys.WISHLIST, []);
+    return Array.isArray(stored) ? stored : [];
   });
-  const hasSyncedInitialRef = useRef(false);
+  const hasHydratedRef = useRef(false);
 
   useEffect(() => {
     storageService.set(StorageKeys.WISHLIST, wishlistIds);
   }, [wishlistIds]);
 
-  // Hydrate or initialize wishlist directly in MongoDB
+  // Hydrate existing guest's saved wishlist from MongoDB (never seed or write on empty visit)
   useEffect(() => {
-    if (hasSyncedInitialRef.current) return;
-    hasSyncedInitialRef.current = true;
+    if (hasHydratedRef.current) return;
+    hasHydratedRef.current = true;
 
     const visitorId = getVisitorId();
     fetch(`/api/wishlist?visitorId=${encodeURIComponent(visitorId)}`, {
@@ -26,16 +28,8 @@ export const WishlistProvider = ({ children }) => {
     })
       .then(res => (res.ok ? res.json() : null))
       .then(data => {
-        if (!data) return;
-        if (data.found && Array.isArray(data.productIds)) {
+        if (data?.found && Array.isArray(data.productIds)) {
           setWishlistIds(data.productIds);
-        } else {
-          fetch('/api/wishlist', {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ visitorId, productIds: wishlistIds })
-          }).catch(() => {});
         }
       })
       .catch(() => {});

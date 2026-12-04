@@ -36,9 +36,10 @@ export const ProductProvider = ({ children }) => {
   const [collections] = useState(allCollections);
   const [spaces] = useState(allSpaces);
 
-  // Recently viewed product IDs
+  // Recently viewed product IDs (starts empty for new guests)
   const [recentlyViewedIds, setRecentlyViewedIds] = useState(() => {
-    return storageService.get(StorageKeys.RECENTLY_VIEWED, ['trending-1', 'trending-3', 'bestseller-1']);
+    const stored = storageService.get(StorageKeys.RECENTLY_VIEWED, []);
+    return Array.isArray(stored) ? stored : [];
   });
 
   useEffect(() => {

@@ -1,47 +1,59 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { storageService, StorageKeys } from '../services/storageService';
+import { getVisitorId } from '../services/visitorService';
 import { calculateCartTotals } from '../utils/cartCalculations';
 import { useProducts } from './ProductContext';
 
 const CartContext = createContext(null);
 
+function syncCartToMongo(nextItems) {
+  const visitorId = getVisitorId();
+  fetch('/api/cart', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    keepalive: true,
+    body: JSON.stringify({ visitorId, items: nextItems })
+  }).catch(() => {});
+}
+
 export const CartProvider = ({ children }) => {
   const { products, deliverySettings, isCatalogLoaded } = useProducts();
 
-  // Initialize from LocalStorage
+  // Always start empty for a completely new user/guest
   const [cartItems, setCartItems] = useState(() => {
-    return storageService.get(StorageKeys.CART, [
-      // Pre-seed with 2 demo items so it matches the screenshot badge "2" on first view!
-      {
-        id: 'trending-1',
-        cartItemId: 'trending-1-A4',
-        title: 'Jujutsu Kaisen Poster',
-        price: 299,
-        quantity: 1,
-        selectedSize: 'A4',
-        image: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=700&auto=format&fit=crop&q=80',
-        category: 'posters'
-      },
-      {
-        id: 'trending-2',
-        cartItemId: 'trending-2-Pack of 15',
-        title: 'Anime Laptop Sticker Pack',
-        price: 199,
-        quantity: 1,
-        selectedSize: 'Pack of 15',
-        image: 'https://images.unsplash.com/photo-1572375992501-4b0892d50c69?w=700&auto=format&fit=crop&q=80',
-        category: 'stickers'
-      }
-    ]);
+    const stored = storageService.get(StorageKeys.CART, []);
+    return Array.isArray(stored) ? stored : [];
   });
 
   const [toastMessage, setToastMessage] = useState(null);
+  const hasHydratedCartRef = useRef(false);
+
+  // Hydrate existing guest's saved cart from MongoDB (never auto-write empty cart on visit)
+  useEffect(() => {
+    if (hasHydratedCartRef.current) return;
+    hasHydratedCartRef.current = true;
+
+    const visitorId = getVisitorId();
+    fetch(`/api/cart?visitorId=${encodeURIComponent(visitorId)}`, {
+      credentials: 'include',
+      cache: 'no-store'
+    })
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (data?.found && Array.isArray(data.items)) {
+          setCartItems(data.items);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Sync non-custom catalog item prices whenever backend product prices update
   useEffect(() => {
     if (!isCatalogLoaded || products.length === 0) return;
 
     setCartItems(prev => {
+      if (prev.length === 0) return prev;
       let changed = false;
       const next = prev.map(item => {
         if (item.isCustom) return item;
@@ -60,7 +72,7 @@ export const CartProvider = ({ children }) => {
     });
   }, [products, isCatalogLoaded]);
 
-  // Sync to LocalStorage on change
+  // Sync to guest-scoped LocalStorage on change
   useEffect(() => {
     storageService.set(StorageKeys.CART, cartItems);
   }, [cartItems]);
@@ -81,25 +93,24 @@ export const CartProvider = ({ children }) => {
       product.sizes?.find(s => s.name === selectedSize)?.price || product.price
     );
 
-    // For custom designs, cartItemId incorporates custom text/timestamp
     const customSuffix = options.isCustom ? `-${Date.now()}` : '';
     const cartItemId = `${product.id}-${selectedSize}${customSuffix}`;
 
     setCartItems(prev => {
-      // If not custom and same item + size exists, merge quantity
+      let next;
       if (!options.isCustom) {
         const existingIndex = prev.findIndex(item => item.cartItemId === cartItemId);
         if (existingIndex > -1) {
-          const updated = [...prev];
-          updated[existingIndex] = {
-            ...updated[existingIndex],
-            quantity: updated[existingIndex].quantity + quantity
+          next = [...prev];
+          next[existingIndex] = {
+            ...next[existingIndex],
+            quantity: next[existingIndex].quantity + quantity
           };
-          return updated;
+          syncCartToMongo(next);
+          return next;
         }
       }
 
-      // Otherwise push new line item
       const newItem = {
         id: product.id,
         cartItemId,
@@ -118,7 +129,9 @@ export const CartProvider = ({ children }) => {
         addedAt: new Date().toISOString()
       };
 
-      return [newItem, ...prev];
+      next = [newItem, ...prev];
+      syncCartToMongo(next);
+      return next;
     });
 
     showToast(`Added "${product.title}" to your cart`);
@@ -126,11 +139,13 @@ export const CartProvider = ({ children }) => {
 
   const updateQuantity = (cartItemId, newQuantity) => {
     if (newQuantity < 1) return;
-    setCartItems(prev =>
-      prev.map(item =>
+    setCartItems(prev => {
+      const next = prev.map(item =>
         item.cartItemId === cartItemId ? { ...item, quantity: newQuantity } : item
-      )
-    );
+      );
+      syncCartToMongo(next);
+      return next;
+    });
   };
 
   const removeFromCart = (cartItemId) => {
@@ -139,12 +154,15 @@ export const CartProvider = ({ children }) => {
       if (removed) {
         showToast(`Removed "${removed.title}" from cart`);
       }
-      return prev.filter(item => item.cartItemId !== cartItemId);
+      const next = prev.filter(item => item.cartItemId !== cartItemId);
+      syncCartToMongo(next);
+      return next;
     });
   };
 
   const clearCart = () => {
     setCartItems([]);
+    syncCartToMongo([]);
   };
 
   const totals = calculateCartTotals(cartItems, deliverySettings);

@@ -14,57 +14,13 @@ import './Profile.css';
 export const Orders = () => {
   const [orders, setOrders] = useState([]);
 
-  // Load orders from localStorage, fallback to realistic demo orders
+  // Load orders from localStorage (no pre-seeded demo orders)
   useEffect(() => {
-    const demoOrders = [
-      {
-        orderId: 'PS1024',
-        date: '28 Sep 2026, 04:30 PM',
-        status: 'Order Confirmed',
-        subtotal: 548,
-        delivery: 49,
-        total: 597,
-        items: [
-          {
-            name: 'Cyber Shibuya Neon Nights',
-            size: 'A3',
-            quantity: 1,
-            price: 299,
-            image: 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=800&auto=format&fit=crop&q=80',
-          },
-          {
-            name: 'Developer Tech Stack Vinyl Stickers',
-            type: 'Laptop Pack',
-            quantity: 1,
-            price: 199,
-            image: 'https://images.unsplash.com/photo-1519389950473-47ba0277781c?w=800&auto=format&fit=crop&q=80',
-          },
-        ],
-      },
-      {
-        orderId: 'PS1018',
-        date: '15 Sep 2026, 11:15 AM',
-        status: 'Delivered',
-        subtotal: 799,
-        delivery: 49,
-        total: 848,
-        items: [
-          {
-            name: 'Dark Knight Skyline 3-Piece Split',
-            size: 'A4 Set (3x A4)',
-            quantity: 1,
-            price: 799,
-            image: 'https://images.unsplash.com/photo-1509281373149-e957c6296406?w=800&auto=format&fit=crop&q=80',
-          },
-        ],
-      },
-    ];
-
     try {
       const stored = JSON.parse(localStorage.getItem('posterized_orders') || '[]');
-      setOrders([...stored, ...demoOrders]);
+      setOrders(Array.isArray(stored) ? stored : []);
     } catch {
-      setOrders(demoOrders);
+      setOrders([]);
     }
   }, []);
 
