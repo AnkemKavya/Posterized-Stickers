@@ -23,7 +23,7 @@ import './Checkout.css';
 
 export const Checkout = () => {
   const { cartItems, totals, removeOrderedItems } = useCart();
-  const { customer, updateCustomer, addresses, addOrder } = useProfile();
+  const { customer, customerId, applyServerCustomer, updateCustomer, addresses, addOrder } = useProfile();
 
   // Only use details previously saved by THIS guest/user (never defaults for new guests)
   const defaultAddr = addresses.find(a => a.isDefault) || addresses[0] || null;
@@ -41,6 +41,7 @@ export const Checkout = () => {
     notes: ''
   }));
 
+  const [saveProfile, setSaveProfile] = useState(true);
   const [showOptionalExtras, setShowOptionalExtras] = useState(Boolean(customer?.email));
   const [errors, setErrors] = useState({});
   const [isCopied, setIsCopied] = useState(false);
@@ -61,20 +62,42 @@ export const Checkout = () => {
   // Sync returning guest's hydrated profile once if user hasn't typed yet
   useEffect(() => {
     if (hasUserEditedRef.current) return;
-    if (!customer && !defaultAddr) return;
+    if (!customer && !defaultAddr) {
+      setCustomerDetails(prev => ({
+        ...prev,
+        name: '',
+        phone: '',
+        houseFlat: '',
+        streetArea: '',
+        landmark: '',
+        pincode: '',
+        city: '',
+        state: '',
+        email: ''
+      }));
+      return;
+    }
 
     setCustomerDetails(prev => ({
       ...prev,
-      name: prev.name || customer?.name || defaultAddr?.fullName || '',
-      phone: prev.phone || customer?.phone || defaultAddr?.phone || '',
-      houseFlat: prev.houseFlat || customer?.houseFlat || defaultAddr?.houseFlat || '',
-      streetArea: prev.streetArea || customer?.streetArea || defaultAddr?.streetArea || customer?.address || defaultAddr?.addressLine || '',
-      landmark: prev.landmark || customer?.landmark || defaultAddr?.landmark || '',
-      pincode: prev.pincode || customer?.pincode || defaultAddr?.pincode || '',
-      city: prev.city || customer?.city || defaultAddr?.city || '',
-      state: prev.state || customer?.state || defaultAddr?.state || '',
-      email: prev.email || customer?.email || ''
+      name: customer?.name || defaultAddr?.fullName || '',
+      phone: customer?.phone || defaultAddr?.phone || '',
+      houseFlat: customer?.houseFlat || defaultAddr?.houseFlat || '',
+      streetArea:
+        customer?.streetArea ||
+        defaultAddr?.streetArea ||
+        customer?.address ||
+        defaultAddr?.addressLine ||
+        '',
+      landmark: customer?.landmark || defaultAddr?.landmark || '',
+      pincode: customer?.pincode || defaultAddr?.pincode || '',
+      city: customer?.city || defaultAddr?.city || '',
+      state: customer?.state || defaultAddr?.state || '',
+      email: customer?.email || ''
     }));
+    if (customer?.email) {
+      setShowOptionalExtras(true);
+    }
   }, [customer, defaultAddr]);
 
   // Cleanup any in-flight pincode request on unmount
@@ -349,7 +372,9 @@ export const Checkout = () => {
           totals: submittedTotals,
           whatsappNumber: STORE_CONFIG.whatsappNumber,
           whatsappMessage: baseMessage,
-          visitorId: getVisitorId()
+          visitorId: getVisitorId(),
+          ...(customerId ? { customerId } : {}),
+          saveProfile
         })
       });
 
@@ -371,8 +396,17 @@ export const Checkout = () => {
           });
       const whatsappUrl = whatsappService.getWhatsAppUrl(finalMessage);
 
-      // 2. Persist guest details & local order history after successful order save
-      updateCustomer(customerToSave);
+      // 2. Persist guest details (MongoDB + LocalStorage) ONLY if customer opted in to save profile
+      if (saveProfile) {
+        if (savedData.customer) {
+          applyServerCustomer(savedData.customer);
+        } else {
+          await updateCustomer({
+            ...customerToSave,
+            ...(savedData.customerId ? { customerId: savedData.customerId } : {})
+          });
+        }
+      }
       addOrder({
         orderId: finalOrderId,
         date: savedData.orderDate || new Date().toISOString().split('T')[0],
@@ -502,7 +536,14 @@ export const Checkout = () => {
 
             {/* Section 1: Contact Details */}
             <div className="checkout-form-section">
-              <h3 className="form-section-heading">Contact Details</h3>
+              <div className="form-section-head-row">
+                <h3 className="form-section-heading">Contact Details</h3>
+                {customer && (
+                  <Link to="/profile" className="saved-profile-hint-link">
+                    Saved profile loaded · Manage
+                  </Link>
+                )}
+              </div>
 
               <div className="form-fields-grid">
                 <div className="form-field">
@@ -693,6 +734,21 @@ export const Checkout = () => {
                 </div>
               )}
             </div>
+
+            {/* Save Profile Option */}
+            <label className="save-profile-checkbox-row" htmlFor="co-save-profile">
+              <input
+                id="co-save-profile"
+                type="checkbox"
+                checked={saveProfile}
+                onChange={(e) => setSaveProfile(e.target.checked)}
+              />
+              <span>
+                {customer?.customerId
+                  ? 'Save & update my guest profile on this device for future orders'
+                  : 'Save my profile & delivery address on this device for faster future checkouts'}
+              </span>
+            </label>
 
             {/* Submit Button */}
             <button

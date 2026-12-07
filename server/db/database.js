@@ -44,6 +44,7 @@ async function ensureIndexes(db) {
     c.adminSessions.createIndex({ adminId: 1 }),
     c.adminActivities.createIndex({ createdAt: -1 }),
     c.adminActivities.createIndex({ adminId: 1, createdAt: -1 }),
+    c.customers.createIndex({ customerId: 1 }, { unique: true, sparse: true }),
     c.customers.createIndex({ emailLower: 1 }, { unique: true, sparse: true }),
     c.customers.createIndex({ visitorId: 1 }, { unique: true, sparse: true }),
     c.customers.createIndex({ isRegistered: 1, updatedAt: -1 }),
@@ -64,6 +65,7 @@ async function ensureIndexes(db) {
     c.priceHistory.createIndex({ updatedAt: -1 }),
     c.priceHistory.createIndex({ productId: 1 }),
     c.orders.createIndex({ orderId: 1 }, { unique: true }),
+    c.orders.createIndex({ customerId: 1, createdAt: -1 }),
     c.orders.createIndex({ createdAt: -1 }),
     c.orders.createIndex({ status: 1, orderDate: -1 }),
     c.customerImages.createIndex({ assetId: 1 }, { unique: true }),
@@ -344,6 +346,7 @@ export function formatOrderDoc(doc) {
   return {
     id: String(doc._id || doc.orderId),
     orderId: doc.orderId,
+    customerId: doc.customerId || '',
     customerName: doc.customerName,
     phone: doc.phone,
     email: doc.email || '',

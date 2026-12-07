@@ -183,6 +183,7 @@ router.get('/dashboard', async (_req, res, next) => {
       })),
       savedCustomers: savedCustomersDocs.map(cust => ({
         id: String(cust._id),
+        customerId: cust.customerId || '',
         visitorId: cust.visitorId || '',
         name: cust.name || '',
         phone: cust.phone || '',
@@ -193,6 +194,8 @@ router.get('/dashboard', async (_req, res, next) => {
         addressesCount: Array.isArray(cust.addresses) ? cust.addresses.length : 0,
         customDesignsCount: Array.isArray(cust.customDesigns) ? cust.customDesigns.length : 0,
         lastActiveAt: cust.lastActiveAt || cust.updatedAt,
+        lastOrderAt: cust.lastOrderAt || '',
+        createdAt: cust.createdAt || '',
         updatedAt: cust.updatedAt
       })),
       anonymousVisitors: anonymousVisitors.map(v => ({

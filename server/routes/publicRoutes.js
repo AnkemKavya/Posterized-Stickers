@@ -78,17 +78,183 @@ async function resolveOptionalCustomerSession(req, c) {
   return { session, customer };
 }
 
+const CUSTOMER_ID_REGEX = /^cust_[a-zA-Z0-9_-]{8,48}$/;
+const VISITOR_ID_REGEX = /^[a-zA-Z0-9_-]{6,64}$/;
+
 function sanitizeVisitorId(raw) {
   return String(raw || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
 }
 
+function parseGuestIdentifiers({ rawCustomerId, rawVisitorId }) {
+  const hasCustomerId =
+    rawCustomerId !== undefined && rawCustomerId !== null && String(rawCustomerId).trim() !== '';
+  const hasVisitorId =
+    rawVisitorId !== undefined && rawVisitorId !== null && String(rawVisitorId).trim() !== '';
+
+  const customerId = hasCustomerId ? String(rawCustomerId).trim() : '';
+  const visitorId = hasVisitorId ? String(rawVisitorId).trim() : '';
+
+  if (hasCustomerId && !CUSTOMER_ID_REGEX.test(customerId)) {
+    return { customerId: '', visitorId: '', error: 'Invalid guest customerId format.' };
+  }
+  if (hasVisitorId && !VISITOR_ID_REGEX.test(visitorId)) {
+    return { customerId: '', visitorId: '', error: 'Invalid visitorId format.' };
+  }
+  return { customerId, visitorId, error: null };
+}
+
+function generateCustomerId() {
+  return `cust_${crypto.randomBytes(8).toString('hex')}`;
+}
+
+function buildProfileFields(cust) {
+  const houseFlat = String(cust?.houseFlat || '').trim().slice(0, 140);
+  const streetArea = String(cust?.streetArea || '').trim().slice(0, 200);
+  const landmark = String(cust?.landmark || '').trim().slice(0, 140);
+  const rawAddress = String(cust?.address || '').trim().slice(0, 300);
+  const combinedAddress =
+    [houseFlat, streetArea, landmark ? `Near ${landmark}` : ''].filter(Boolean).join(', ') ||
+    rawAddress;
+
+  return {
+    name: String(cust?.name || '').trim().slice(0, 120),
+    phone: String(cust?.phone || '').trim().slice(0, 30),
+    email: String(cust?.email || '').trim().slice(0, 140),
+    houseFlat,
+    streetArea,
+    landmark,
+    address: combinedAddress,
+    pincode: String(cust?.pincode || '').trim().slice(0, 16),
+    city: String(cust?.city || '').trim().slice(0, 80),
+    state: String(cust?.state || '').trim().slice(0, 80)
+  };
+}
+
+function formatCustomerProfile(doc) {
+  if (!doc) return null;
+  return {
+    customerId: doc.customerId || '',
+    name: doc.name || '',
+    phone: doc.phone || '',
+    email: doc.email || '',
+    houseFlat: doc.houseFlat || '',
+    streetArea: doc.streetArea || '',
+    landmark: doc.landmark || '',
+    address: doc.address || '',
+    pincode: doc.pincode || '',
+    city: doc.city || '',
+    state: doc.state || '',
+    createdAt: doc.createdAt || '',
+    updatedAt: doc.updatedAt || '',
+    lastOrderAt: doc.lastOrderAt || ''
+  };
+}
+
+function hasCustomerProfileData(doc) {
+  if (!doc) return false;
+  return Boolean(
+    doc.name || doc.phone || doc.address || doc.houseFlat || doc.streetArea || doc.email
+  );
+}
+
+function upsertDefaultAddressList(existingAddresses, profileFields) {
+  const list = Array.isArray(existingAddresses) ? existingAddresses.slice(0, 20) : [];
+  const hasAddr = Boolean(
+    profileFields.address || profileFields.houseFlat || profileFields.streetArea
+  );
+  if (!hasAddr) return list;
+
+  const addrPayload = {
+    isDefault: true,
+    fullName: profileFields.name || '',
+    phone: profileFields.phone || '',
+    houseFlat: profileFields.houseFlat || '',
+    streetArea: profileFields.streetArea || '',
+    landmark: profileFields.landmark || '',
+    addressLine: profileFields.address || '',
+    city: profileFields.city || '',
+    state: profileFields.state || '',
+    pincode: profileFields.pincode || ''
+  };
+
+  const defaultIdx = list.findIndex(a => a.isDefault);
+  if (defaultIdx >= 0) {
+    list[defaultIdx] = { ...list[defaultIdx], ...addrPayload };
+    return list;
+  }
+
+  const matchingIdx = list.findIndex(
+    a => a.addressLine === addrPayload.addressLine && a.pincode === addrPayload.pincode
+  );
+  if (matchingIdx >= 0) {
+    return list.map((a, i) =>
+      i === matchingIdx ? { ...a, ...addrPayload } : { ...a, isDefault: false }
+    );
+  }
+
+  return [
+    { id: `addr-${Date.now()}`, ...addrPayload },
+    ...list.map(a => ({ ...a, isDefault: false }))
+  ].slice(0, 20);
+}
+
+async function resolveCustomerRecord(c, { sessionInfo, customerId, visitorId, allowVisitorFallback = true }) {
+  if (sessionInfo?.customer) {
+    return sessionInfo.customer;
+  }
+  if (customerId) {
+    return c.customers.findOne({ customerId, status: { $ne: 'cleared' } });
+  }
+  if (allowVisitorFallback && visitorId) {
+    return c.customers.findOne({ visitorId, status: { $ne: 'cleared' } });
+  }
+  return null;
+}
+
+async function clearGuestCustomerDoc(c, existing, nowIso) {
+  if (!existing) return;
+  const unsetFields = { visitorId: '' };
+  const setFields = {
+    name: '',
+    phone: '',
+    houseFlat: '',
+    streetArea: '',
+    landmark: '',
+    address: '',
+    city: '',
+    state: '',
+    pincode: '',
+    addresses: [],
+    status: 'cleared',
+    clearedAt: nowIso,
+    updatedAt: nowIso
+  };
+  if (!existing.isRegistered) {
+    setFields.email = '';
+    unsetFields.emailLower = '';
+  }
+  await c.customers.updateOne(
+    { _id: existing._id },
+    { $set: setFields, $unset: unsetFields }
+  );
+}
+
 function normalizeAddressItem(addr, idx = 0) {
+  const houseFlat = String(addr?.houseFlat || '').trim().slice(0, 140);
+  const streetArea = String(addr?.streetArea || '').trim().slice(0, 200);
+  const landmark = String(addr?.landmark || '').trim().slice(0, 140);
+  const rawLine = String(addr?.addressLine || '').trim().slice(0, 300);
+  const addressLine =
+    rawLine || [houseFlat, streetArea, landmark ? `Near ${landmark}` : ''].filter(Boolean).join(', ');
   return {
     id: String(addr?.id || `addr-${Date.now()}-${idx}`),
     isDefault: Boolean(addr?.isDefault),
     fullName: String(addr?.fullName || '').trim().slice(0, 120),
     phone: String(addr?.phone || '').trim().slice(0, 30),
-    addressLine: String(addr?.addressLine || '').trim().slice(0, 300),
+    houseFlat,
+    streetArea,
+    landmark,
+    addressLine,
     city: String(addr?.city || '').trim().slice(0, 80),
     state: String(addr?.state || '').trim().slice(0, 80),
     pincode: String(addr?.pincode || '').trim().slice(0, 16)
@@ -220,43 +386,70 @@ router.get('/health', async (_req, res, next) => {
 
 // ==================== CUSTOMER DETAILS (SAVED DIRECTLY IN MONGODB, NO LOGIN REQUIRED) ====================
 
-// GET /api/customer/details?visitorId=...
+// GET /api/customer/details?customerId=...&visitorId=...
 router.get('/customer/details', async (req, res, next) => {
   try {
+    const { customerId, visitorId, error } = parseGuestIdentifiers({
+      rawCustomerId: req.query.customerId,
+      rawVisitorId: req.query.visitorId
+    });
+    if (error) {
+      return res.status(400).json({ error });
+    }
+
     const { db } = await connectToDatabase();
     const c = getCollections(db);
-
     const sessionInfo = await resolveOptionalCustomerSession(req, c);
-    const visitorId = sanitizeVisitorId(req.query.visitorId);
 
-    let doc = sessionInfo?.customer || null;
-    if (!doc && visitorId) {
-      doc = await c.customers.findOne({ visitorId });
-    }
+    // When a specific customerId is supplied, do not fall back to another visitor's profile
+    const doc = await resolveCustomerRecord(c, {
+      sessionInfo,
+      customerId,
+      visitorId,
+      allowVisitorFallback: !customerId
+    });
 
     if (!doc) {
-      return res.json({ found: false, customer: null, addresses: [], customDesigns: [] });
+      if (customerId) {
+        const clearedDoc = await c.customers.findOne(
+          { customerId, status: 'cleared' },
+          { projection: { _id: 1, updatedAt: 1 } }
+        );
+        if (clearedDoc) {
+          return res.json({
+            found: true,
+            cleared: true,
+            customerId: null,
+            customer: null,
+            addresses: [],
+            customDesigns: [],
+            updatedAt: clearedDoc.updatedAt || ''
+          });
+        }
+      }
+      return res.json({
+        found: false,
+        customerId: null,
+        customer: null,
+        addresses: [],
+        customDesigns: []
+      });
     }
 
-    const hasProfile = Boolean(doc.name || doc.phone || doc.address || doc.houseFlat || doc.streetArea || doc.email);
+    const hasProfile = hasCustomerProfileData(doc);
+    if (hasProfile && !doc.customerId) {
+      const assignedId = generateCustomerId();
+      await c.customers.updateOne({ _id: doc._id }, { $set: { customerId: assignedId } });
+      doc.customerId = assignedId;
+    }
+
     return res.json({
       found: true,
-      customer: hasProfile
-        ? {
-            name: doc.name || '',
-            phone: doc.phone || '',
-            houseFlat: doc.houseFlat || '',
-            streetArea: doc.streetArea || '',
-            landmark: doc.landmark || '',
-            address: doc.address || '',
-            city: doc.city || '',
-            state: doc.state || '',
-            pincode: doc.pincode || '',
-            email: doc.email || ''
-          }
-        : null,
+      customerId: doc.customerId || null,
+      customer: hasProfile ? formatCustomerProfile(doc) : null,
       addresses: Array.isArray(doc.addresses) ? doc.addresses : [],
-      customDesigns: Array.isArray(doc.customDesigns) ? doc.customDesigns : []
+      customDesigns: Array.isArray(doc.customDesigns) ? doc.customDesigns : [],
+      updatedAt: doc.updatedAt || ''
     });
   } catch (err) {
     next(err);
@@ -266,70 +459,96 @@ router.get('/customer/details', async (req, res, next) => {
 // PUT /api/customer/details
 router.put('/customer/details', async (req, res, next) => {
   try {
+    const rawCustomerId = req.body?.customerId || req.body?.customer?.customerId;
+    const { customerId, visitorId, error } = parseGuestIdentifiers({
+      rawCustomerId,
+      rawVisitorId: req.body?.visitorId
+    });
+    if (error) {
+      return res.status(400).json({ error });
+    }
+
     const { db } = await connectToDatabase();
     const c = getCollections(db);
-
     const sessionInfo = await resolveOptionalCustomerSession(req, c);
-    const visitorId = sanitizeVisitorId(req.body?.visitorId);
 
-    if (!sessionInfo && !visitorId) {
-      return res.status(400).json({ error: 'visitorId or active customer session is required.' });
+    if (!sessionInfo && !customerId && !visitorId) {
+      return res.status(400).json({ error: 'Valid customerId, visitorId, or session is required.' });
     }
 
     const nowIso = new Date().toISOString();
-    const filter = sessionInfo ? { _id: sessionInfo.customer._id } : { visitorId };
-    const existing = sessionInfo?.customer || (await c.customers.findOne({ visitorId }));
+    let existing = await resolveCustomerRecord(c, {
+      sessionInfo,
+      customerId,
+      visitorId,
+      allowVisitorFallback: !customerId
+    });
 
+    // If an offline-generated customerId wasn't stored in MongoDB yet, check whether the same visitorId
+    // owns a legacy profile with no customerId so we upgrade it instead of duplicating.
+    if (!existing && customerId && visitorId && !sessionInfo) {
+      const byVisitor = await c.customers.findOne({ visitorId, status: { $ne: 'cleared' } });
+      if (byVisitor && (!byVisitor.customerId || byVisitor.customerId === customerId)) {
+        existing = byVisitor;
+      }
+    }
+
+    // Guard against stale local cache overwriting a newer database record
+    if (existing && req.body?.ifUnmodifiedSince && existing.updatedAt) {
+      const dbTime = Date.parse(existing.updatedAt);
+      const clientBaseTime = Date.parse(req.body.ifUnmodifiedSince);
+      if (Number.isFinite(dbTime) && Number.isFinite(clientBaseTime) && dbTime > clientBaseTime) {
+        return res.status(409).json({
+          conflict: true,
+          error: 'A newer profile exists in the database.',
+          customerId: existing.customerId || null,
+          customer: hasCustomerProfileData(existing) ? formatCustomerProfile(existing) : null,
+          addresses: existing.addresses || [],
+          customDesigns: existing.customDesigns || []
+        });
+      }
+    }
+
+    if (req.body?.customer === null) {
+      await clearGuestCustomerDoc(c, existing, nowIso);
+      return res.json({
+        saved: true,
+        cleared: true,
+        customerId: null,
+        customer: null,
+        addresses: [],
+        customDesigns: Array.isArray(existing?.customDesigns) ? existing.customDesigns : []
+      });
+    }
+
+    const resolvedCustomerId = existing?.customerId || customerId || generateCustomerId();
     const updateFields = {
+      customerId: resolvedCustomerId,
+      status: 'active',
+      clearedAt: null,
       updatedAt: nowIso,
       lastActiveAt: nowIso
     };
 
-    if (visitorId && !existing?.visitorId) {
+    if (visitorId) {
       updateFields.visitorId = visitorId;
     }
 
-    if (req.body?.customer !== undefined) {
-      const cust = req.body.customer;
-      if (cust === null) {
-        updateFields.name = '';
-        updateFields.phone = '';
-        updateFields.houseFlat = '';
-        updateFields.streetArea = '';
-        updateFields.landmark = '';
-        updateFields.address = '';
-        updateFields.city = '';
-        updateFields.state = '';
-        updateFields.pincode = '';
-        if (!existing?.isRegistered) {
-          updateFields.email = '';
-        }
-      } else if (typeof cust === 'object') {
-        const houseFlat = String(cust.houseFlat || '').trim().slice(0, 140);
-        const streetArea = String(cust.streetArea || '').trim().slice(0, 200);
-        const landmark = String(cust.landmark || '').trim().slice(0, 140);
-        const rawAddress = String(cust.address || '').trim().slice(0, 300);
-        const combinedAddress = rawAddress || [houseFlat, streetArea, landmark ? `Near ${landmark}` : ''].filter(Boolean).join(', ');
-
-        updateFields.name = String(cust.name || '').trim().slice(0, 120);
-        updateFields.phone = String(cust.phone || '').trim().slice(0, 30);
-        updateFields.houseFlat = houseFlat;
-        updateFields.streetArea = streetArea;
-        updateFields.landmark = landmark;
-        updateFields.address = combinedAddress;
-        updateFields.city = String(cust.city || '').trim().slice(0, 80);
-        updateFields.state = String(cust.state || '').trim().slice(0, 80);
-        updateFields.pincode = String(cust.pincode || '').trim().slice(0, 16);
-        const rawEmail = String(cust.email || '').trim().slice(0, 140);
-        updateFields.email = rawEmail;
-        if (rawEmail && existing?.isRegistered) {
-          updateFields.emailLower = rawEmail.toLowerCase();
-        }
+    if (req.body?.customer && typeof req.body.customer === 'object') {
+      const profileFields = buildProfileFields(req.body.customer);
+      Object.assign(updateFields, profileFields);
+      if (profileFields.email && existing?.isRegistered) {
+        updateFields.emailLower = profileFields.email.toLowerCase();
+      }
+      if (!Array.isArray(req.body?.addresses)) {
+        updateFields.addresses = upsertDefaultAddressList(existing?.addresses, profileFields);
       }
     }
 
     if (Array.isArray(req.body?.addresses)) {
       updateFields.addresses = req.body.addresses.slice(0, 20).map(normalizeAddressItem);
+    } else if (req.body?.customer && typeof req.body.customer === 'object') {
+      updateFields.addresses = upsertDefaultAddressList(existing?.addresses, updateFields);
     }
 
     if (Array.isArray(req.body?.customDesigns)) {
@@ -338,7 +557,8 @@ router.put('/customer/details', async (req, res, next) => {
 
     if (!existing) {
       await c.customers.insertOne({
-        visitorId,
+        customerId: resolvedCustomerId,
+        ...(visitorId ? { visitorId } : {}),
         name: updateFields.name || '',
         phone: updateFields.phone || '',
         email: updateFields.email || '',
@@ -355,60 +575,98 @@ router.put('/customer/details', async (req, res, next) => {
         isRegistered: false,
         passwordHash: null,
         visitCount: 1,
+        status: 'active',
+        clearedAt: null,
+        lastOrderAt: '',
         lastActiveAt: nowIso,
         createdAt: nowIso,
         updatedAt: nowIso
       });
     } else {
-      await c.customers.updateOne(filter, { $set: updateFields });
+      await c.customers.updateOne({ _id: existing._id }, { $set: updateFields });
     }
 
-    const updated = await c.customers.findOne(filter);
+    const updated = existing
+      ? await c.customers.findOne({ _id: existing._id })
+      : await c.customers.findOne({ customerId: resolvedCustomerId });
+
     return res.json({
       saved: true,
-      customer: {
-        name: updated.name || '',
-        phone: updated.phone || '',
-        houseFlat: updated.houseFlat || '',
-        streetArea: updated.streetArea || '',
-        landmark: updated.landmark || '',
-        address: updated.address || '',
-        city: updated.city || '',
-        state: updated.state || '',
-        pincode: updated.pincode || '',
-        email: updated.email || ''
-      },
+      customerId: updated.customerId || resolvedCustomerId,
+      customer: hasCustomerProfileData(updated) ? formatCustomerProfile(updated) : null,
       addresses: updated.addresses || [],
       customDesigns: updated.customDesigns || []
     });
   } catch (err) {
-    // Handle sparse unique emailLower conflict gracefully for guest checkouts sharing an email
-    if (err?.code === 11000 && req.body?.visitorId) {
-      const { db } = await connectToDatabase();
-      const c = getCollections(db);
-      const visitorId = sanitizeVisitorId(req.body.visitorId);
-      const cust = req.body.customer || {};
-      const nowIso = new Date().toISOString();
-      await c.customers.updateOne(
-        { visitorId },
-        {
+    // Handle rare sparse unique conflict gracefully without duplicating profiles
+    if (err?.code === 11000 && (req.body?.customerId || req.body?.visitorId)) {
+      try {
+        const { db } = await connectToDatabase();
+        const c = getCollections(db);
+        const nowIso = new Date().toISOString();
+        const cid = String(req.body?.customerId || req.body?.customer?.customerId || '').trim();
+        const vid = String(req.body?.visitorId || '').trim();
+        const filter = CUSTOMER_ID_REGEX.test(cid) ? { customerId: cid } : { visitorId: sanitizeVisitorId(vid) };
+        const profileFields = buildProfileFields(req.body.customer || {});
+        await c.customers.updateOne(filter, {
           $set: {
-            visitorId,
-            name: String(cust.name || '').trim().slice(0, 120),
-            phone: String(cust.phone || '').trim().slice(0, 30),
-            email: String(cust.email || '').trim().slice(0, 140),
-            address: String(cust.address || '').trim().slice(0, 300),
-            city: String(cust.city || '').trim().slice(0, 80),
-            state: String(cust.state || '').trim().slice(0, 80),
-            pincode: String(cust.pincode || '').trim().slice(0, 16),
+            ...profileFields,
+            status: 'active',
+            clearedAt: null,
             updatedAt: nowIso,
             lastActiveAt: nowIso
           }
-        },
-        { upsert: true }
-      );
-      return res.json({ saved: true });
+        });
+        const refreshed = await c.customers.findOne(filter);
+        return res.json({
+          saved: true,
+          customerId: refreshed?.customerId || null,
+          customer: hasCustomerProfileData(refreshed) ? formatCustomerProfile(refreshed) : null,
+          addresses: refreshed?.addresses || [],
+          customDesigns: refreshed?.customDesigns || []
+        });
+      } catch (retryErr) {
+        return next(retryErr);
+      }
     }
+    next(err);
+  }
+});
+
+// DELETE /api/customer/details - clears saved guest profile PII & unlinks device while keeping orders intact
+router.delete('/customer/details', async (req, res, next) => {
+  try {
+    const rawCustomerId = req.query?.customerId || req.body?.customerId;
+    const rawVisitorId = req.query?.visitorId || req.body?.visitorId;
+    const { customerId, visitorId, error } = parseGuestIdentifiers({
+      rawCustomerId,
+      rawVisitorId
+    });
+    if (error) {
+      return res.status(400).json({ error });
+    }
+
+    const { db } = await connectToDatabase();
+    const c = getCollections(db);
+    const sessionInfo = await resolveOptionalCustomerSession(req, c);
+
+    if (!sessionInfo && !customerId && !visitorId) {
+      return res.status(400).json({ error: 'Valid customerId, visitorId, or session is required.' });
+    }
+
+    const existing = await resolveCustomerRecord(c, {
+      sessionInfo,
+      customerId,
+      visitorId,
+      allowVisitorFallback: !customerId
+    });
+
+    if (existing) {
+      await clearGuestCustomerDoc(c, existing, new Date().toISOString());
+    }
+
+    return res.json({ cleared: true, customerId: null });
+  } catch (err) {
     next(err);
   }
 });
@@ -1123,20 +1381,32 @@ router.post('/orders', async (req, res, next) => {
       totals = {},
       whatsappNumber = '919490878905',
       whatsappMessage = '',
-      visitorId = ''
+      visitorId = '',
+      customerId: providedCustomerId = '',
+      saveProfile = true
     } = req.body || {};
 
-    const customerName = String(customerDetails.name || '').trim();
-    const phone = String(customerDetails.phone || '').trim();
-    const houseFlat = String(customerDetails.houseFlat || '').trim();
-    const streetArea = String(customerDetails.streetArea || '').trim();
-    const landmark = String(customerDetails.landmark || '').trim();
-    const rawAddress = String(customerDetails.address || '').trim();
-    const address = rawAddress || [houseFlat, streetArea, landmark ? `Near ${landmark}` : ''].filter(Boolean).join(', ');
-    const city = String(customerDetails.city || '').trim();
-    const state = String(customerDetails.state || '').trim();
-    const pincode = String(customerDetails.pincode || '').trim();
-    const email = String(customerDetails.email || '').trim();
+    const idValidation = parseGuestIdentifiers({
+      rawCustomerId: providedCustomerId,
+      rawVisitorId: visitorId
+    });
+    if (idValidation.error) {
+      return res.status(400).json({ error: idValidation.error });
+    }
+
+    const profileFields = buildProfileFields(customerDetails);
+    const {
+      name: customerName,
+      phone,
+      email,
+      houseFlat,
+      streetArea,
+      landmark,
+      address,
+      city,
+      state,
+      pincode
+    } = profileFields;
     const notes = String(customerDetails.notes || '').trim();
 
     if (!customerName || !phone || !address || !city || !state || !pincode) {
@@ -1148,6 +1418,29 @@ router.post('/orders', async (req, res, next) => {
 
     const { db } = await connectToDatabase();
     const c = getCollections(db);
+    const sessionInfo = await resolveOptionalCustomerSession(req, c);
+
+    let existingCustomer = await resolveCustomerRecord(c, {
+      sessionInfo,
+      customerId: idValidation.customerId,
+      visitorId: idValidation.visitorId,
+      allowVisitorFallback: !idValidation.customerId
+    });
+
+    if (!existingCustomer && idValidation.customerId && idValidation.visitorId && !sessionInfo) {
+      const byVisitor = await c.customers.findOne({
+        visitorId: idValidation.visitorId,
+        status: { $ne: 'cleared' }
+      });
+      if (byVisitor && (!byVisitor.customerId || byVisitor.customerId === idValidation.customerId)) {
+        existingCustomer = byVisitor;
+      }
+    }
+
+    const shouldSaveProfile = saveProfile !== false;
+    const resolvedCustomerId = shouldSaveProfile
+      ? (existingCustomer?.customerId || idValidation.customerId || generateCustomerId())
+      : (existingCustomer?.customerId || '');
 
     let orderId = String(providedOrderId || '').trim().replace(/[^A-Za-z0-9_-]/g, '');
     if (!orderId) {
@@ -1260,10 +1553,11 @@ router.post('/orders', async (req, res, next) => {
     const totalAmount = Number.isFinite(Number(totals.total)) ? Number(totals.total) : subtotal + deliveryFee;
     const cleanWaNumber = String(whatsappNumber).replace(/[^0-9]/g, '');
     const whatsappReference = `WA-${orderId}`;
-    const cleanVisitorId = sanitizeVisitorId(visitorId);
+    const cleanVisitorId = idValidation.visitorId;
 
     await c.orders.insertOne({
       orderId,
+      customerId: resolvedCustomerId,
       customerName,
       phone,
       email,
@@ -1283,6 +1577,7 @@ router.post('/orders', async (req, res, next) => {
       whatsappReference,
       whatsappMessage: String(whatsappMessage || ''),
       visitorId: cleanVisitorId,
+      saveProfileRequested: shouldSaveProfile,
       orderDate,
       orderTime,
       createdAt: nowIso,
@@ -1290,50 +1585,50 @@ router.post('/orders', async (req, res, next) => {
       items: normalizedItems
     });
 
-    // Also persist/update user details in MongoDB `customers` if visitorId is present
-    if (cleanVisitorId) {
-      await c.customers.updateOne(
-        { visitorId: cleanVisitorId },
-        {
-          $set: {
-            visitorId: cleanVisitorId,
-            name: customerName,
-            phone,
-            email,
-            houseFlat,
-            streetArea,
-            landmark,
-            address,
-            city,
-            state,
-            pincode,
-            lastActiveAt: nowIso,
-            updatedAt: nowIso
-          },
-          $setOnInsert: {
-            addresses: [
-              {
-                id: `addr-${Date.now()}`,
-                isDefault: true,
-                fullName: customerName,
-                phone,
-                houseFlat,
-                streetArea,
-                landmark,
-                addressLine: address,
-                city,
-                state,
-                pincode
-              }
-            ],
-            customDesigns: [],
-            isRegistered: false,
-            passwordHash: null,
-            visitCount: 1,
-            createdAt: nowIso
+    // Save or update guest profile in MongoDB ONLY when customer chooses to save profile
+    let savedCustomerDoc = null;
+    if (shouldSaveProfile && resolvedCustomerId) {
+      const nextAddresses = upsertDefaultAddressList(existingCustomer?.addresses, profileFields);
+      const profileUpdate = {
+        customerId: resolvedCustomerId,
+        ...(cleanVisitorId ? { visitorId: cleanVisitorId } : {}),
+        ...profileFields,
+        addresses: nextAddresses,
+        status: 'active',
+        clearedAt: null,
+        lastOrderAt: nowIso,
+        lastActiveAt: nowIso,
+        updatedAt: nowIso
+      };
+
+      if (existingCustomer) {
+        await c.customers.updateOne(
+          { _id: existingCustomer._id },
+          {
+            $set: {
+              ...profileUpdate,
+              createdAt: existingCustomer.createdAt || nowIso
+            }
           }
-        },
-        { upsert: true }
+        );
+        savedCustomerDoc = await c.customers.findOne({ _id: existingCustomer._id });
+      } else {
+        await c.customers.insertOne({
+          ...profileUpdate,
+          customDesigns: [],
+          isRegistered: false,
+          passwordHash: null,
+          visitCount: 1,
+          createdAt: nowIso
+        });
+        savedCustomerDoc = await c.customers.findOne({ customerId: resolvedCustomerId });
+      }
+    } else if (existingCustomer) {
+      // Existing returning customer chose not to overwrite profile on this order:
+      // keep their saved profile untouched and only record last order timestamp.
+      await c.customers.updateOne(
+        { _id: existingCustomer._id },
+        { $set: { lastOrderAt: nowIso, lastActiveAt: nowIso } }
       ).catch(() => {});
     }
 
@@ -1343,7 +1638,10 @@ router.post('/orders', async (req, res, next) => {
       whatsappReference,
       orderDate,
       orderTime,
-      createdAt: nowIso
+      createdAt: nowIso,
+      customerId: resolvedCustomerId || null,
+      profileSaved: Boolean(shouldSaveProfile && savedCustomerDoc),
+      customer: savedCustomerDoc ? formatCustomerProfile(savedCustomerDoc) : null
     });
   } catch (err) {
     next(err);

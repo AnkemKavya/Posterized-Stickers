@@ -18,7 +18,7 @@ import './Settings.css';
 
 export const Settings = () => {
   const { theme, toggleTheme } = useTheme();
-  const { profile, updateProfile } = useProfile();
+  const { clearCustomer } = useProfile();
   const { showToast } = useCart();
 
   const [notificationPrefs, setNotificationPrefs] = useState({
@@ -29,7 +29,8 @@ export const Settings = () => {
 
   const [showConfirmModal, setShowConfirmModal] = useState(false);
 
-  const handleClearDemoData = () => {
+  const handleClearDemoData = async () => {
+    await clearCustomer();
     storageService.clearDemoData();
     setShowConfirmModal(false);
     showToast('Demo shopping data reset. Reloading...');

@@ -235,6 +235,79 @@
   border-color: var(--border-focus);
 }
 
+.edit-inline-input.error {
+  border-color: #E53935;
+}
+
+.profile-inline-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.profile-field-error {
+  font-size: 11px;
+  color: #E53935;
+}
+
+.profile-pincode-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profile-pincode-row .edit-inline-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-pincode-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.profile-spin {
+  animation: profileSpin 0.9s linear infinite;
+}
+
+@keyframes profileSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.profile-pincode-success {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #15803d;
+}
+
+.profile-pincode-warn {
+  font-size: 11.5px;
+  color: #b45309;
+}
+
+.profile-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.profile-meta-text {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
 .edit-form-btns {
   display: flex;
   gap: 10px;

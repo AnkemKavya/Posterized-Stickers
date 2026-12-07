@@ -463,6 +463,32 @@
   padding-top: 4px;
 }
 
+.save-profile-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-muted);
+  font-size: 12.5px;
+  color: var(--text-primary);
+  line-height: 1.4;
+  cursor: pointer;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.save-profile-checkbox-row input[type='checkbox'] {
+  margin-top: 2px;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  accent-color: var(--text-primary);
+  cursor: pointer;
+}
+
 .checkout-submit-btn {
   width: 100%;
   padding: 13px 16px;
