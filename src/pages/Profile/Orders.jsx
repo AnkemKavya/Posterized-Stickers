@@ -1,7 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
 import {
-  RiArrowLeftLine,
   RiWhatsappLine,
   RiCheckDoubleLine,
   RiTimeLine,
@@ -39,11 +37,6 @@ export const Orders = () => {
 
   return (
     <div className="orders-page">
-      <Link to="/profile" className="back-link">
-        <RiArrowLeftLine />
-        <span>Back to Profile</span>
-      </Link>
-
       <div className="page-header">
         <span className="page-category-badge">✦ LOCAL ORDER HISTORY</span>
         <h1 className="page-main-title">MY ORDERS</h1>

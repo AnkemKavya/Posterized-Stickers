@@ -10,7 +10,6 @@ import {
   Globe,
   UserCheck
 } from 'lucide-react';
-import { BackButton } from '../../components/BackButton/BackButton';
 import { useTheme } from '../../context/ThemeContext';
 import { useProfile } from '../../context/ProfileContext';
 import { useCart } from '../../context/CartContext';
@@ -41,7 +40,6 @@ export const Settings = () => {
 
   return (
     <div className="settings-page-container">
-      <BackButton fallbackPath="/" />
       <div className="settings-header">
         <h1 className="settings-title">Settings & Appearance</h1>
         <p className="settings-subtitle">Manage store preferences, theme mode, and demo shopping cache.</p>

@@ -21,7 +21,6 @@ import {
 import { useCart } from '../../context/CartContext';
 import { useProfile } from '../../context/ProfileContext';
 import { useProducts } from '../../context/ProductContext';
-import { BackButton } from '../../components/BackButton/BackButton';
 import { ExpandableDescription } from '../../components/ExpandableDescription/ExpandableDescription';
 import { uploadCustomerImageToMongo } from '../../services/imageUploadService';
 import { formatPrice } from '../../utils/currency';
@@ -272,8 +271,6 @@ export const Custom = () => {
 
   return (
     <div className="custom-studio-page">
-      <BackButton fallbackPath="/" />
-
       {/* Studio Header */}
       <div className="studio-header">
         <span className="studio-pill">

@@ -15,7 +15,6 @@ import {
   Mail,
   Trash2
 } from 'lucide-react';
-import { BackButton } from '../../components/BackButton/BackButton';
 import { useProfile } from '../../context/ProfileContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { useCart } from '../../context/CartContext';
@@ -134,7 +133,6 @@ export const Profile = () => {
 
   return (
     <div className="profile-page-container">
-      <BackButton fallbackPath="/" />
       {/* Hero Profile Card */}
       <div className="profile-hero-card">
         {/* Neutral Person Icon */}

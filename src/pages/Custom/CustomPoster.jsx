@@ -135,11 +135,6 @@ export const CustomPoster = () => {
 
   return (
     <div className="custom-builder-page">
-      <Link to="/custom" className="back-link">
-        <RiArrowLeftLine />
-        <span>Back to Custom Studio</span>
-      </Link>
-
       <div className="builder-header">
         <span className="page-category-badge">✦ STEP-BY-STEP BUILDER</span>
         <h1 className="builder-title">CUSTOM POSTER CREATOR</h1>

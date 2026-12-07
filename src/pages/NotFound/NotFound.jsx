@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Ghost } from 'lucide-react';
+import { Ghost } from 'lucide-react';
 
 export const NotFound = () => {
   return (
@@ -29,7 +29,6 @@ export const NotFound = () => {
         The poster, sticker, or wall setup you are looking for does not exist or has been moved.
       </p>
       <Link to="/" className="btn btn-primary" style={{ marginTop: '8px' }}>
-        <ArrowLeft size={15} />
         <span>Return to Storefront</span>
       </Link>
     </div>

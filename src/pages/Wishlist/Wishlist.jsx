@@ -1,7 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Heart } from 'lucide-react';
-import { BackButton } from '../../components/BackButton/BackButton';
 import { ProductCard } from '../../components/ProductCard/ProductCard';
 import { useWishlist } from '../../context/WishlistContext';
 import { useProducts } from '../../context/ProductContext';
@@ -17,7 +16,6 @@ export const Wishlist = () => {
   return (
     <div className="profile-sub-page">
       <div className="sub-page-header">
-        <BackButton fallbackPath="/profile" />
         <h1 className="sub-page-title">My Wishlist</h1>
         <p className="sub-page-desc">
           Your saved posters and stickers. Add to cart whenever you are ready.

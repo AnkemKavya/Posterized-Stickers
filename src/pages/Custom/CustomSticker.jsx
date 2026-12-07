@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
-  RiArrowLeftLine,
   RiUploadCloud2Line,
   RiShoppingCartLine,
   RiWhatsappLine,
@@ -101,11 +100,6 @@ export const CustomSticker = () => {
 
   return (
     <div className="custom-builder-page">
-      <Link to="/custom" className="back-link">
-        <RiArrowLeftLine />
-        <span>Back to Custom Studio</span>
-      </Link>
-
       <div className="builder-header">
         <span className="page-category-badge">✦ VINYL DIE-CUT CREATOR</span>
         <h1 className="builder-title">CUSTOM VINYL STICKER</h1>

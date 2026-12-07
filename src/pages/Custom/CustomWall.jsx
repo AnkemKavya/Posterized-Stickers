@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
-  RiArrowLeftLine,
   RiAddLine,
   RiDeleteBin6Line,
   RiShoppingCartLine,
@@ -100,11 +99,6 @@ export const CustomWall = () => {
 
   return (
     <div className="custom-builder-page">
-      <Link to="/custom" className="back-link">
-        <RiArrowLeftLine />
-        <span>Back to Custom Studio</span>
-      </Link>
-
       <div className="builder-header">
         <span className="page-category-badge">✦ VIRTUAL GALLERY INTERACTIVE</span>
         <h1 className="builder-title">BUILD YOUR OWN WALL</h1>

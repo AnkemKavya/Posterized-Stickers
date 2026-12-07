@@ -12,7 +12,6 @@ import {
   ChevronDown,
   ChevronUp
 } from 'lucide-react';
-import { BackButton } from '../../components/BackButton/BackButton';
 import { useCart } from '../../context/CartContext';
 import { useProfile } from '../../context/ProfileContext';
 import { whatsappService } from '../../services/whatsappService';
@@ -91,8 +90,6 @@ export const Checkout = () => {
   if (submittedOrder) {
     return (
       <div className="checkout-page-container">
-        <BackButton fallbackPath="/" />
-
         <div className="order-success-card">
           <div className="order-success-icon">
             <CheckCircle2 size={34} color="#16a34a" />
@@ -138,7 +135,6 @@ export const Checkout = () => {
   if (cartItems.length === 0) {
     return (
       <div className="checkout-page-container">
-        <BackButton fallbackPath="/cart" />
         <div className="empty-checkout-notice">
           <h2>Your cart has no items.</h2>
           <p>Please add products before checking out.</p>
@@ -423,8 +419,6 @@ export const Checkout = () => {
 
   return (
     <div className="checkout-page-container">
-      <BackButton fallbackPath="/cart" />
-
       {/* Checkout Header */}
       <div className="checkout-header">
         <h1 className="checkout-title">Checkout</h1>

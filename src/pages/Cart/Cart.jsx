@@ -1,7 +1,6 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Trash2, ShoppingBag, ArrowRight } from 'lucide-react';
-import { BackButton } from '../../components/BackButton/BackButton';
 import { QuantitySelector } from '../../components/QuantitySelector/QuantitySelector';
 import { OrderSummary } from '../../components/OrderSummary/OrderSummary';
 import { useCart } from '../../context/CartContext';
@@ -15,7 +14,6 @@ export const Cart = () => {
   if (cartItems.length === 0) {
     return (
       <div className="cart-page-container">
-        <BackButton fallbackPath="/" />
         <div className="empty-cart-view">
           <div className="empty-cart-icon-circle">
             <ShoppingBag size={48} strokeWidth={1.5} />
@@ -39,7 +37,6 @@ export const Cart = () => {
 
   return (
     <div className="cart-page-container">
-      <BackButton fallbackPath="/" />
       <div className="cart-header">
         <h1 className="cart-page-title">Your Cart</h1>
         <span className="cart-item-count-label">
@@ -111,7 +108,8 @@ export const Cart = () => {
 
           <div className="cart-back-shopping">
             <Link to="/posters" className="section-link">
-              <span>&larr; Continue shopping for more posters</span>
+              <span>Continue shopping for more posters</span>
+              <ArrowRight size={14} />
             </Link>
           </div>
         </div>

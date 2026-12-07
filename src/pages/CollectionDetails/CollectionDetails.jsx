@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
-import { BackButton } from '../../components/BackButton/BackButton';
 import { ProductToolbar } from '../../components/ProductToolbar/ProductToolbar';
 import { ProductGrid } from '../../components/ProductGrid/ProductGrid';
 import { useProducts } from '../../context/ProductContext';
@@ -84,8 +83,6 @@ export const CollectionDetails = () => {
 
   return (
     <div className="collection-detail-page">
-      <BackButton fallbackPath="/collections" />
-
       {/* Breadcrumbs */}
       <nav className="breadcrumbs" aria-label="Breadcrumb">
         <Link to="/">Home</Link>

@@ -1,21 +1,15 @@
-import React, { useState, useEffect } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Outlet } from 'react-router-dom';
 import { Sidebar } from '../Sidebar/Sidebar';
 import { Navbar } from '../Navbar/Navbar';
 import { Footer } from '../Footer/Footer';
 import { useCart } from '../../context/CartContext';
 import { CheckCircle2 } from 'lucide-react';
-import { recordInAppNavigation } from '../BackButton/BackButton';
 import './AppLayout.css';
 
 export const AppLayout = () => {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const { toastMessage } = useCart();
-  const location = useLocation();
-
-  useEffect(() => {
-    recordInAppNavigation();
-  }, [location.pathname, location.search]);
 
   return (
     <div className="app-container">

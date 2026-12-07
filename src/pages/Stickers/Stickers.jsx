@@ -1,6 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BackButton } from '../../components/BackButton/BackButton';
 import { ProductToolbar } from '../../components/ProductToolbar/ProductToolbar';
 import { ProductGrid } from '../../components/ProductGrid/ProductGrid';
 import { useProducts } from '../../context/ProductContext';
@@ -93,8 +92,6 @@ export const Stickers = () => {
 
   return (
     <div className="catalog-page">
-      <BackButton fallbackPath="/" />
-
       {/* 1. Page Header */}
       <div className="catalog-header-text">
         <h1 className="catalog-title">Stickers</h1>

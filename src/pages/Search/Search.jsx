@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search as SearchIcon, Mic, MicOff } from 'lucide-react';
-import { BackButton } from '../../components/BackButton/BackButton';
 import { ProductToolbar } from '../../components/ProductToolbar/ProductToolbar';
 import { ProductGrid } from '../../components/ProductGrid/ProductGrid';
 import { CollectionCard } from '../../components/CollectionCard/CollectionCard';
@@ -136,8 +135,6 @@ export const Search = () => {
 
   return (
     <div className="search-page-container">
-      <BackButton fallbackPath="/" />
-
       {/* Search Header Form (single unified search interface, no X clear buttons) */}
       <div className="search-header-card">
         <h1 className="search-page-title">Search</h1>

@@ -1,7 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Clock } from 'lucide-react';
-import { BackButton } from '../../components/BackButton/BackButton';
 import { ProductCard } from '../../components/ProductCard/ProductCard';
 import { useProducts } from '../../context/ProductContext';
 import '../Profile/Profile.css';
@@ -17,7 +16,6 @@ export const RecentlyViewed = () => {
   return (
     <div className="profile-sub-page">
       <div className="sub-page-header">
-        <BackButton fallbackPath="/profile" />
         <h1 className="sub-page-title">Recently Viewed</h1>
         <p className="sub-page-desc">
           Prints and stickers you visited during your browsing session.

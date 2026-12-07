@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Package, Clock, MessageCircle } from 'lucide-react';
-import { BackButton } from '../../components/BackButton/BackButton';
 import { useProfile } from '../../context/ProfileContext';
 import { formatPrice } from '../../utils/currency';
 import { whatsappService } from '../../services/whatsappService';
@@ -39,7 +38,6 @@ export const Orders = () => {
   return (
     <div className="profile-sub-page">
       <div className="sub-page-header">
-        <BackButton fallbackPath="/profile" />
         <h1 className="sub-page-title">My Orders</h1>
         <p className="sub-page-desc">
           Review your recent order requests and WhatsApp order confirmations.

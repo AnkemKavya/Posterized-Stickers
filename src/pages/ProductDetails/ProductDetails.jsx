@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { QuantitySelector } from '../../components/QuantitySelector/QuantitySelector';
 import { ProductCard } from '../../components/ProductCard/ProductCard';
-import { BackButton } from '../../components/BackButton/BackButton';
 import { ExpandableDescription } from '../../components/ExpandableDescription/ExpandableDescription';
 import { useProducts } from '../../context/ProductContext';
 import { useCart } from '../../context/CartContext';
@@ -102,8 +101,6 @@ export const ProductDetails = () => {
 
   return (
     <div className="product-details-container">
-      <BackButton fallbackPath={`/${product.category || 'posters'}`} />
-
       {/* Breadcrumb Navigation */}
       <nav className="breadcrumbs" aria-label="Breadcrumb">
         <Link to="/">Home</Link>
